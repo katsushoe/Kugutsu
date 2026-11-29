@@ -45,16 +45,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
             await stopping;
             RefreshLockStatus();
         });
-        menu.Items.Add(_emergencyStatus);
         _lockStatus = new ToolStripMenuItem { Enabled = false };
-        menu.Items.Add(_lockStatus);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(showBuffer);
-        menu.Items.Add(_emergencyStop);
-        menu.Items.Add(_forceUnlock);
-        menu.Items.Add(_resumeOperations);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(_exit);
+        var about = new ToolStripMenuItem("バージョン情報", null, (_, _) => ShowAbout());
+        var checkStatus = new ToolStripMenuItem("状態を確認", null, (_, _) => ShowStatusNotification());
+        var serverMenu = new ToolStripMenuItem("MCPサーバー");
+        serverMenu.DropDownItems.AddRange([_emergencyStatus, _lockStatus, new ToolStripSeparator(),
+            checkStatus, _emergencyStop, _resumeOperations, _forceUnlock]);
+        serverMenu.DropDownOpening += (_, _) => RefreshLockStatus();
+        menu.Items.AddRange([showBuffer, about, new ToolStripSeparator(),
+            serverMenu, new ToolStripSeparator(), _exit]);
 
         _trayIcon = KugutsuIcon.Load(SystemInformation.SmallIconSize);
         _notifyIcon = new NotifyIcon
@@ -94,6 +93,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
             ? emergency.StopConfirmationPending ? "Kugutsu - 緊急停止・実行停止確認中" : "Kugutsu - 緊急停止・操作受付停止中"
             : LockStatusDisplay.Tooltip(status);
     }
+
+    private void ShowStatusNotification()
+    {
+        if (_disposed) { return; }
+        RefreshLockStatus();
+        var emergency = _queue.GetEmergencyStopStatus();
+        var warning = emergency.ShuttingDown || emergency.Active || _queue.GetLockDisplayStatus().StopConfirmationPending;
+        _notifyIcon.ShowBalloonTip(3000, ProductInformation.Name,
+            $"{_emergencyStatus.Text}{Environment.NewLine}{_lockStatus.Text}",
+            warning ? ToolTipIcon.Warning : ToolTipIcon.Info);
+    }
+
+    private static void ShowAbout() => MessageBox.Show(
+        $"{ProductInformation.Name} {ProductInformation.Version}", "バージョン情報",
+        MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     private void ShowBuffer()
     {
