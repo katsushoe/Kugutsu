@@ -711,7 +711,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P16-09 burn_runtime_bundle：Build downloads latest stable x86 .NET 10 Desktop and ASP.NET Core Runtime installers from Microsoft release metadata, verifies HTTPS source, metadata SHA-512 and Microsoft Authenticode signature, records versions and hashes in dotnet-runtimes.json, and embeds both in Kugutsu.Setup.exe. Burn detects installed x86 10.x frameworks and installs only missing prerequisites. Build succeeded with zero warnings/errors. On 2026-10-14 the runtimes were already present and setup 1.0.1 installed successfully to E:\Kugutsu; Kugutsu.exe started successfully.
 
-- P16-10 installation_lifecycle：appsettings.jsonと資格情報を更新・削除後も保持し、製品ファイルとRun登録を削除。生成済みドライバー・検出情報を清掃し、共有ランタイムとログを維持します。2026-10-14にBurnセットアップ1.0.1をE:\Kugutsuへ導入し、MSIログ成功・アプリ版1.0.1.0・HKCU Run登録を確認。更新・アンインストールは未検証。
+- P16-10 installation_lifecycle：appsettings.jsonと資格情報を更新・削除後も保持し、製品ファイルとRun登録を削除。生成済みドライバー・検出情報を清掃し、共有ランタイムとログを維持します。2026-10-14にBurnセットアップ1.0.1をE:\Kugutsuへ導入し、MSIログ成功・アプリ版1.0.1.0・HKCU Run登録を確認。2026-11-27に管理者権限のMSI 1.0.2で1.0.1からのMajorUpgradeが成功（権限なしの無人実行はエラー1730で失敗）。2026-11-29にBurnセットアップ1.0.2の無人実行で、セットアップ1.0.1の登録置換、アンインストール、再インストールが終了コード0で成功。いずれもappsettings.jsonの内容（SHA-256）と資格情報の作成日時が変わらず、アンインストール後は製品ファイル・Run登録・アンインストール情報が消え、appsettings.jsonとログだけが残り、再インストールで起動対象検出とドライバーを再生成することを確認。既知の問題：同じ版の再ビルドは製品コードだけが変わり、MajorUpgradeが同じ版を置き換えないため、2件の製品が並んで登録される。どちらか一方を削除すると、他方が残っていても生成済みドライバーと検出情報が消える。
 
 
 ## 9. 参照
