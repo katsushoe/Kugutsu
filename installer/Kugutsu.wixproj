@@ -6,6 +6,8 @@
     <PayloadRoot Condition="'$(PayloadRoot)' == ''">$(MSBuildThisFileDirectory)..\artifacts\Release</PayloadRoot>
     <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.2</ProductVersion>
     <InstallerPlatform>x86</InstallerPlatform>
+    <!-- AllowSameVersionUpgradesで同じ版の再ビルドを置き換えるため、ICE61を意図的に除外する -->
+    <SuppressIces>ICE61</SuppressIces>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);PayloadRoot=$(PayloadRoot);ProductVersion=$(ProductVersion)</DefineConstants>
   </PropertyGroup>

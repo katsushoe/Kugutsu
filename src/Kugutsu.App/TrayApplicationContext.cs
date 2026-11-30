@@ -3,7 +3,9 @@ namespace Kugutsu.App;
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly NotifyIcon _notifyIcon;
-    private readonly Icon _trayIcon;
+    private readonly TrayStatusIcons _statusIcons;
+    private readonly ToolStripMenuItem _serverMenu;
+    private McpServerLampState? _displayedLamp;
     private readonly OperationBufferForm _bufferForm;
     private readonly OperationRequestQueue _queue;
     private readonly ToolStripMenuItem _lockStatus;
@@ -48,17 +50,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _lockStatus = new ToolStripMenuItem { Enabled = false };
         var about = new ToolStripMenuItem("バージョン情報", null, (_, _) => ShowAbout());
         var checkStatus = new ToolStripMenuItem("状態を確認", null, (_, _) => ShowStatusNotification());
-        var serverMenu = new ToolStripMenuItem("MCPサーバー");
-        serverMenu.DropDownItems.AddRange([_emergencyStatus, _lockStatus, new ToolStripSeparator(),
+        _serverMenu = new ToolStripMenuItem("MCPサーバー");
+        _serverMenu.DropDownItems.AddRange([_emergencyStatus, _lockStatus, new ToolStripSeparator(),
             checkStatus, _emergencyStop, _resumeOperations, _forceUnlock]);
-        serverMenu.DropDownOpening += (_, _) => RefreshLockStatus();
+        _serverMenu.DropDownOpening += (_, _) => RefreshLockStatus();
         menu.Items.AddRange([showBuffer, about, new ToolStripSeparator(),
-            serverMenu, new ToolStripSeparator(), _exit]);
+            _serverMenu, new ToolStripSeparator(), _exit]);
 
-        _trayIcon = KugutsuIcon.Load(SystemInformation.SmallIconSize);
+        _statusIcons = new TrayStatusIcons();
         _notifyIcon = new NotifyIcon
         {
-            Icon = _trayIcon,
+            Icon = _statusIcons.For(McpServerLampState.Accepting),
             Text = "Kugutsu",
             ContextMenuStrip = menu,
             Visible = true
@@ -89,9 +91,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _resumeOperations.Enabled = !emergency.ShuttingDown && emergency.Active && !emergency.StopConfirmationPending && !emergency.ForceUnlockPending;
         _forceUnlock.Enabled = !emergency.ShuttingDown && status.Locked && !emergency.ForceUnlockPending;
         _lockStatus.Text = LockStatusDisplay.Describe(status);
+        UpdateLamp(TrayStatusIcons.StateOf(emergency));
         _notifyIcon.Text = emergency.ShuttingDown ? "Kugutsu - 終了中・実行停止確認中" : emergency.ForceUnlockPending ? "Kugutsu - ロック強制解除・停止確認中" : emergency.Active
             ? emergency.StopConfirmationPending ? "Kugutsu - 緊急停止・実行停止確認中" : "Kugutsu - 緊急停止・操作受付停止中"
             : LockStatusDisplay.Tooltip(status);
+    }
+
+    private void UpdateLamp(McpServerLampState state)
+    {
+        if (_displayedLamp == state) { return; }
+        _displayedLamp = state;
+        var led = _statusIcons.Led(state);
+        _serverMenu.Image = led;
+        _emergencyStatus.Image = led;
+        _notifyIcon.Icon = _statusIcons.For(state);
     }
 
     private void ShowStatusNotification()
@@ -142,7 +155,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _notifyIcon.Visible = false;
             _notifyIcon.ContextMenuStrip?.Dispose();
             _notifyIcon.Dispose();
-            _trayIcon.Dispose();
+            _statusIcons.Dispose();
             _bufferForm.AllowClose();
             _bufferForm.Dispose();
         }

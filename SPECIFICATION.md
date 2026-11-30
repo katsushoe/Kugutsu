@@ -43,6 +43,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - 起動後は TaskTray に常駐します。
 - TaskTray から、操作バッファの内容を参照するウィンドウを起動できます。
 - トレイの右クリックメニューは、ほかのAkatsukisoft製MCPサーバ（Itoguruma、Moyai、Githubie、Kotodama）と同じ構成とし、上から「操作バッファを表示」「バージョン情報」、区切り線、「MCPサーバー」サブメニュー、区切り線、「終了」の順に並べます。「MCPサーバー」サブメニューには操作受付状態とロック状態の表示、区切り線、「状態を確認」（現在の状態を通知領域のバルーンで表示）、「操作を緊急停止」「操作受付を再開」「停止してロックを強制解除」を置きます。MCPサーバはKugutsu.exeと同一プロセスで動作するため、ほかの製品にあるサーバ単体の起動・停止は提供しません。トレイアイコンのダブルクリックで操作バッファを表示します。
+- トレイアイコンの右下と「MCPサーバー」メニュー・操作受付状態の項目に、MCPサーバ状態のランプを表示します。緑は操作受付中、黄は終了・緊急停止・ロック強制解除の実行停止確認中、灰色は緊急停止の停止確認済み（操作受付停止中）を表します。ランプは操作受付状態の表示と同じ契機（1秒ごと、およびメニューを開いたとき）に更新します。
 - ユーザーログオン時にユーザー単位のRun登録で起動します。単一インスタンスとし、終了時は新規受付を停止します。
 - トレイの「操作を緊急停止」は全所有者の新規操作受付を止め、待機要求をCANCELLEDで取り消し、実行中要求へ協調取消を通知します。コールバック通知はUIをブロックせず、停止確認中と確認済みを表示します。停止確認までワーカーを保持し、停止確認後にユーザーが「操作受付を再開」を選ぶと受付を再開します。停止中の新規execute_operation／submit_batchはCANCELLEDで拒否し、既存要求の照会・重複照会は継続します。ロックは自動解放せず、取得待ちへの新規付与も再開まで保留します。緊急停止・再開はローカルUIだけに提供し、外部アプリで生じた副作用の取消は保証しません。
 - 単一インスタンスの範囲はWindowsユーザーSIDと対話セッションです。同じ組み合わせですでに起動済みなら、新しいプロセスはHTTP待受を開始せず固定診断を記録して終了します。別セッションの同一ユーザーは独立して起動できます。
@@ -711,7 +712,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P16-09 burn_runtime_bundle：Build downloads latest stable x86 .NET 10 Desktop and ASP.NET Core Runtime installers from Microsoft release metadata, verifies HTTPS source, metadata SHA-512 and Microsoft Authenticode signature, records versions and hashes in dotnet-runtimes.json, and embeds both in Kugutsu.Setup.exe. Burn detects installed x86 10.x frameworks and installs only missing prerequisites. Build succeeded with zero warnings/errors. On 2026-10-14 the runtimes were already present and setup 1.0.1 installed successfully to E:\Kugutsu; Kugutsu.exe started successfully.
 
-- P16-10 installation_lifecycle：appsettings.jsonと資格情報を更新・削除後も保持し、製品ファイルとRun登録を削除。生成済みドライバー・検出情報を清掃し、共有ランタイムとログを維持します。2026-10-14にBurnセットアップ1.0.1をE:\Kugutsuへ導入し、MSIログ成功・アプリ版1.0.1.0・HKCU Run登録を確認。2026-11-27に管理者権限のMSI 1.0.2で1.0.1からのMajorUpgradeが成功（権限なしの無人実行はエラー1730で失敗）。2026-11-29にBurnセットアップ1.0.2の無人実行で、セットアップ1.0.1の登録置換、アンインストール、再インストールが終了コード0で成功。いずれもappsettings.jsonの内容（SHA-256）と資格情報の作成日時が変わらず、アンインストール後は製品ファイル・Run登録・アンインストール情報が消え、appsettings.jsonとログだけが残り、再インストールで起動対象検出とドライバーを再生成することを確認。既知の問題：同じ版の再ビルドは製品コードだけが変わり、MajorUpgradeが同じ版を置き換えないため、2件の製品が並んで登録される。どちらか一方を削除すると、他方が残っていても生成済みドライバーと検出情報が消える。
+- P16-10 installation_lifecycle：appsettings.jsonと資格情報を更新・削除後も保持し、製品ファイルとRun登録を削除。生成済みドライバー・検出情報を清掃し、共有ランタイムとログを維持します。2026-10-14にBurnセットアップ1.0.1をE:\Kugutsuへ導入し、MSIログ成功・アプリ版1.0.1.0・HKCU Run登録を確認。2026-11-27に管理者権限のMSI 1.0.2で1.0.1からのMajorUpgradeが成功（権限なしの無人実行はエラー1730で失敗）。2026-11-29にBurnセットアップ1.0.2の無人実行で、セットアップ1.0.1の登録置換、アンインストール、再インストールが終了コード0で成功。いずれもappsettings.jsonの内容（SHA-256）と資格情報の作成日時が変わらず、アンインストール後は製品ファイル・Run登録・アンインストール情報が消え、appsettings.jsonとログだけが残り、再インストールで起動対象検出とドライバーを再生成することを確認。同じ版の再ビルドは製品コードだけが変わり、2件の製品が並んで登録される問題があったため、2026-11-29にMajorUpgradeへAllowSameVersionUpgradesを設定（ICE61は意図的に除外）。同じ版の旧製品が置き換えられて1件だけになり、設定・資格情報・生成物が残ることを実機で確認。修正前のMSIと並んで登録された状態で一方を削除すると、生成済みドライバーと検出情報が消える（再インストールで再生成される）。この状態は修正後のビルドからは発生しない。
 
 
 ## 9. 参照
