@@ -6,7 +6,7 @@ Kugutsu is a C# MCP server that lets AI clients operate windows, controls, and b
 
 ## Getting Started
 
-1. Download `Kugutsu.Setup.zip` and `SHA256SUMS.txt` from [Kugutsu 1.0.1.0](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.1.0). Verify the ZIP's SHA-256, extract it, and run `Kugutsu.Setup.exe`.
+1. Download `Kugutsu.Setup.zip` and `SHA256SUMS.txt` from [Kugutsu 1.0.2.0](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.2.0). Verify the ZIP's SHA-256, extract it, and run `Kugutsu.Setup.exe`.
 2. Start `E:\Kugutsu\bin\Kugutsu.exe`, or sign out and sign back in to use the installed logon startup entry. The app runs in the system tray; its menu opens the operation buffer window.
 3. Register the following stdio server in your MCP client, adapting the configuration format to that client:
 
@@ -29,7 +29,7 @@ Run `get_version` to verify the connection, then `list_windows` to inspect avail
 
 Supported environments are Windows 10/11 with an x86 .NET 10 runtime. The recommended Setup executable installs missing x86 .NET 10 Desktop and ASP.NET Core runtimes before installing the MSI. No .NET SDK is required on the target PC. The Setup default destination is `E:\Kugutsu`.
 
-The [release](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.1.0) provides `Kugutsu.msi`, `Kugutsu.Setup.zip`, and `SHA256SUMS.txt`. Version 1.0.1.0 is unsigned; Windows may display an unknown publisher or SmartScreen warning. Compare the downloaded file's hash with `SHA256SUMS.txt`:
+The [release](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.2.0) provides `Kugutsu.msi`, `Kugutsu.Setup.zip`, and `SHA256SUMS.txt`. Version 1.0.2.0 is unsigned; Windows may display an unknown publisher or SmartScreen warning. Compare the downloaded file's hash with `SHA256SUMS.txt`:
 
 ```powershell
 Get-FileHash .\Kugutsu.Setup.zip -Algorithm SHA256
