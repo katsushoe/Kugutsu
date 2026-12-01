@@ -7,6 +7,8 @@
     <netfx:DotNetCompatibilityCheck Property="DOTNET_X86_CORE10" RuntimeType="core" Platform="x86" Version="10.0.0" RollForward="latestPatch" />
     <Launch Condition="DOTNET_X86_DESKTOP10 = 0 AND DOTNET_X86_ASPNET10 = 0 AND DOTNET_X86_CORE10 = 0" Message="Kugutsu requires the x86 .NET 10 Desktop and ASP.NET Core Runtimes. Run KugutsuSetup.exe to install them first." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="KugutsuIcon.ico" SourceFile="$(IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="KugutsuIcon.ico" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="Kugutsu">

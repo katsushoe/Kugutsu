@@ -9,7 +9,7 @@
     <!-- AllowSameVersionUpgradesで同じ版の再ビルドを置き換えるため、ICE61を意図的に除外する -->
     <SuppressIces>ICE61</SuppressIces>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);PayloadRoot=$(PayloadRoot);ProductVersion=$(ProductVersion)</DefineConstants>
+    <DefineConstants>$(DefineConstants);PayloadRoot=$(PayloadRoot);ProductVersion=$(ProductVersion);IconPath=$(MSBuildThisFileDirectory)..\assets\icon\kugutsu.ico</DefineConstants>
   </PropertyGroup>
   <ItemGroup><PackageReference Include="WixToolset.Netfx.wixext" Version="7.0.0" /><Compile Include="Product.wxs" /></ItemGroup>
 

@@ -8,7 +8,7 @@
     <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.2</ProductVersion>
     <InstallerPlatform>x86</InstallerPlatform>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <DefineConstants>$(DefineConstants);PayloadRoot=$(PayloadRoot);RuntimePayloadRoot=$(RuntimePayloadRoot);ProductVersion=$(ProductVersion);KugutsuMsiPath=$(MSBuildThisFileDirectory)..\artifacts\installers\Kugutsu.msi</DefineConstants>
+    <DefineConstants>$(DefineConstants);PayloadRoot=$(PayloadRoot);RuntimePayloadRoot=$(RuntimePayloadRoot);ProductVersion=$(ProductVersion);KugutsuMsiPath=$(MSBuildThisFileDirectory)..\artifacts\installers\Kugutsu.msi;IconPath=$(MSBuildThisFileDirectory)..\assets\icon\kugutsu.ico</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.BootstrapperApplications.wixext" Version="7.0.0" />
