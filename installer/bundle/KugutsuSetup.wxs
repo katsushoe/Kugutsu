@@ -2,7 +2,7 @@
      xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
      xmlns:netfx="http://wixtoolset.org/schemas/v4/wxs/netfx">
   <Bundle Name="Kugutsu Setup" Manufacturer="Akatsukisoft" Version="$(ProductVersion)"
-          UpgradeCode="A15E8F07-4E65-440D-98DD-E0BC48ACAD09">
+          UpgradeCode="A15E8F07-4E65-440D-98DD-E0BC48ACAD09" IconSourceFile="$(IconPath)">
     <BootstrapperApplication>
       <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense" LicenseUrl="https://dotnet.microsoft.com/en-us/dotnet_license" />
     </BootstrapperApplication>
