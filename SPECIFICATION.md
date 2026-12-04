@@ -694,7 +694,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P15-08 Aloeシグナル連携：Aloeプリリュードにregister_signal(conditionJson, retentionSeconds)、wait_for_signal(signalId, timeoutMs)、unregister_signal(signalId)を追加する。各関数は既存ディスパッチの同名操作を親側で実行し、登録ID・signaled/timeout・解除済み結果をAloeへ返す。操作前後のロック所有者照合、既存の操作期限・要求取消を適用する。一般用途I/Oは増やさない。全体ビルド成功、Aloeサンプル実行・MCP実機動作は未検証。
 
-- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合・署名は後続項目。
+- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合はP16-02で完了（MSIビルド時にinstallation.jsonを生成）。2026-12-04時点でKugutsu.exe・Kugutsu.msi・Kugutsu.Setup.exeはいずれも未署名で、コード署名は未実施。
 
 - P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。
 
@@ -702,13 +702,13 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P16-04 ユーザー単位ログオン起動：インストーラーはHKCU\Software\Microsoft\Windows\CurrentVersion\RunのKugutsu値に、インストールされたbin\Kugutsu.exeを引用符付きで設定する。値は導入ユーザーのみへ登録し、アンインストール時はMSI管理コンポーネントで除去する。アプリを実起動・インストールせず、WiX ICE検証付きx86 MSIビルド成功（警告0・エラー0）。
 
-- P16-05 launch_target_detection：起動対象検出: MSIの遅延カスタムアクションから--detect-launch-targetsを実行し、App Paths／既知配置に存在する起動ファイルのみを検出設定ファイルへ記録します。設定ロードは明示的なappsettings.jsonを優先し、未検出対象を許可しません。アプリ別・シェル別ブラウザ別の検出結果と未検出は検証環境で確認する。
+- P16-05 launch_target_detection：起動対象検出: MSIの遅延カスタムアクションから--detect-launch-targetsを実行し、App Paths／既知配置に存在する起動ファイルのみを検出設定ファイルへ記録します。設定ロードは明示的なappsettings.jsonを優先し、未検出対象を許可しません。2026-11-29の再インストールで、detected-launch-targets.jsonにAllowedLaunchTargets、Terminal・PowerShell・Console Hostの起動対象ID、Firefox・Chrome・Edgeの起動対象とドライバーパスが生成されることを確認。未検出の対象がある環境での動作は未検証。
 
 - P16-06 webdriver_distribution：WebDriver配布: Setupは検出／手動設定されたFirefox・Chrome・Edgeだけを対象にし、Chrome for Testingのbuild別JSON、Microsoft Edge WebDriverのbuild別配布、geckodriver 0.36.0をHTTPS取得します。win32/win64の単一exeだけを抽出し、Edge／Firefoxは期待発行者のAuthenticode署名を検証します。未署名ChromeDriverは公式HTTPS配布元・Chrome buildメタデータ・実行ファイル4部FileVersionの完全一致を要求し、方式とSHA-256をマニフェストへ記録します。Googleの公式署名・チェックサム不在とローカルSHA-256の限界をADR 0011へ記録します。
 
 - P16-07 ocr_model_distribution：OCRモデル配布: MSI作成時にTesseractLocalOcr.csの固定モデル／ネイティブDLL名とSHA-256を正本として照合し、eng/jpn traineddata、x86 native DLL 2件、tessdata_fastライセンスをinstallation.jsonへ記録します。配布元データ・版・ハッシュ・ライセンスのいずれかが欠落または不一致ならMSI作成を失敗させます。実行時の既存SHA-256再検証を保持します。
 
-- P16-08 dotnet_runtime_detection：.NET Runtime検出: Setup prerequisite script reads HKLM 32-bit view under InstalledVersions/x86, checks registered 10.0.x versions and the matching runtime directories for Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, and Microsoft.AspNetCore.App. It does not accept x64-only installs. JSON report plus exit codes 0=satisfied, 1=missing framework, 2=detection failure is the interface for the Burn bundle. PowerShell syntax is parsed; execution and installer integration await the Burn phase.
+- P16-08 dotnet_runtime_detection：.NET Runtime検出: Setup prerequisite script reads HKLM 32-bit view under InstalledVersions/x86, checks registered 10.0.x versions and the matching runtime directories for Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, and Microsoft.AspNetCore.App. It does not accept x64-only installs. JSON report plus exit codes 0=satisfied, 1=missing framework, 2=detection failure is the interface for the Burn bundle. The Burn bundle does not call this script; it detects the runtimes with WiX DotNetCoreSearch (P16-09). On 2026-12-04 the script returned satisfied with exit code 0 on this PC in both Windows PowerShell 5.1 and PowerShell 7, after replacing IsPathFullyQualified, which Windows PowerShell 5.1 lacks and which made it always report detection_failed.
 
 - P16-09 burn_runtime_bundle：Build downloads latest stable x86 .NET 10 Desktop and ASP.NET Core Runtime installers from Microsoft release metadata, verifies HTTPS source, metadata SHA-512 and Microsoft Authenticode signature, records versions and hashes in dotnet-runtimes.json, and embeds both in Kugutsu.Setup.exe. Burn detects installed x86 10.x frameworks and installs only missing prerequisites. Build succeeded with zero warnings/errors. On 2026-10-14 the runtimes were already present and setup 1.0.1 installed successfully to E:\Kugutsu; Kugutsu.exe started successfully.
 

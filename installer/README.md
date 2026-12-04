@@ -17,7 +17,7 @@ The setup action downloads drivers only for configured and present browsers: Chr
 
 ## .NET runtime prerequisite check
 
-`scripts/Test-DotNetRuntimes.ps1` reads the 32-bit .NET installation registry view and verifies that the corresponding x86 runtime directories exist for `Microsoft.NETCore.App`, `Microsoft.WindowsDesktop.App`, and `Microsoft.AspNetCore.App` 10.0. It returns structured JSON; exit code 0 means all are present, 1 means one or more are missing, and 2 means detection failed. A separately installed x64 runtime cannot satisfy the x86 check. The MSI also has a launch condition that rejects missing runtimes when launched directly.
+`scripts/Test-DotNetRuntimes.ps1` reads the 32-bit .NET installation registry view and verifies that the corresponding x86 runtime directories exist for `Microsoft.NETCore.App`, `Microsoft.WindowsDesktop.App`, and `Microsoft.AspNetCore.App` 10.0. It returns structured JSON; exit code 0 means all are present, 1 means one or more are missing, and 2 means detection failed. A separately installed x64 runtime cannot satisfy the x86 check. It runs in Windows PowerShell 5.1 and PowerShell 7. The Burn bundle does not call it; Burn detects the runtimes with WiX `DotNetCoreSearch`. The MSI also has a launch condition that rejects missing runtimes when launched directly.
 
 ## Bundled setup executable
 
