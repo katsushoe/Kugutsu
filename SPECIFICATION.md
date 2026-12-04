@@ -695,7 +695,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P15-08 Aloeシグナル連携：Aloeプリリュードにregister_signal(conditionJson, retentionSeconds)、wait_for_signal(signalId, timeoutMs)、unregister_signal(signalId)を追加する。各関数は既存ディスパッチの同名操作を親側で実行し、登録ID・signaled/timeout・解除済み結果をAloeへ返す。操作前後のロック所有者照合、既存の操作期限・要求取消を適用する。一般用途I/Oは増やさない。全体ビルド成功、Aloeサンプル実行・MCP実機動作は未検証。
 
-- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合はP16-02で完了（MSIビルド時にinstallation.jsonを生成）。2026-12-04時点でKugutsu.exe・Kugutsu.msi・Kugutsu.Setup.exeはいずれも未署名で、コード署名は未実施。
+- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合はP16-02で完了（MSIビルド時にinstallation.jsonを生成）。2026-12-04時点でKugutsu.exe・Kugutsu.msi・Kugutsu.Setup.exeはいずれも未署名。2026-12-05にコード署名は行わない方針と決定し、配布物は未署名のまま公開してSHA256SUMS.txtのハッシュ照合で完全性を確認する。
 
 - P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。
 
