@@ -698,7 +698,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。
 
-- P16-03 MCP資格情報初期生成：CredentialLoader.EnsureCreatedはユーザー単位Mutex下で既存資格情報を検証し、欠落時だけ32バイト乱数由来のURL-safe tokenをCredWriteで保存する。Mainの限定CLIフラグをFileRef deferred MSI actionがImpersonate=yesで起動し、値を引数・ログ・ファイルへ出力しない。修復・更新・再インストールは既存値を維持し、uninstallでは削除しない。対話的な導入ユーザーのCredential Managerを対象とし、SYSTEM無人配布で対話ユーザー用を生成できない制約を説明。ソリューションとWiX ICE検証付きMSIビルド成功（警告0・エラー0）。Windows実資格情報の作成は実行していない。
+- P16-03 MCP資格情報初期生成：CredentialLoader.EnsureCreatedはユーザー単位Mutex下で既存資格情報を検証し、欠落時だけ32バイト乱数由来のURL-safe tokenをCredWriteで保存する。Mainの限定CLIフラグをFileRef deferred MSI actionがImpersonate=yesで起動し、値を引数・ログ・ファイルへ出力しない。修復・更新・再インストールは既存値を維持し、uninstallでは削除しない。対話的な導入ユーザーのCredential Managerを対象とし、SYSTEM無人配布で対話ユーザー用を生成できない制約を説明。ソリューションとWiX ICE検証付きMSIビルド成功（警告0・エラー0）。2026-12-01にBurnセットアップ1.0.2の無人修復で、削除済みの資格情報が導入ユーザーのCredential Managerへ新規作成されることを確認（長さ86バイト、値は読み取っていない）。更新・アンインストール・再インストールでは既存資格情報の作成日時が変わらないことを2026-11-29に確認済み。新規作成後に起動したKugutsu.McpProxyからinitializeとtools/list（14件）が成功することを2026-12-04に確認。資格情報の作り直し前から動いているプロキシは古い値を保持するため、AIクライアントの再起動が必要。
 
 - P16-04 ユーザー単位ログオン起動：インストーラーはHKCU\Software\Microsoft\Windows\CurrentVersion\RunのKugutsu値に、インストールされたbin\Kugutsu.exeを引用符付きで設定する。値は導入ユーザーのみへ登録し、アンインストール時はMSI管理コンポーネントで除去する。アプリを実起動・インストールせず、WiX ICE検証付きx86 MSIビルド成功（警告0・エラー0）。
 
