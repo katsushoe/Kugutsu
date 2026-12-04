@@ -87,19 +87,22 @@ internal sealed class TrayStatusIcons : IDisposable
 
     private static Icon WithBadge(Icon baseIcon, Color color)
     {
-        // アイコン右下に白縁付きの円形ランプを重ねる。
+        // アイコン右下に円形ランプを重ねる。白い人形に白縁が溶け込まないよう、
+        // 外側から黒縁・白縁・状態色の三層にする（Kugutsuアイコンの黒い輪郭に合わせる）。
         var size = SystemInformation.SmallIconSize;
         using var bitmap = new Bitmap(size.Width, size.Height);
         using (var graphics = Graphics.FromImage(bitmap))
         {
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             graphics.DrawIcon(baseIcon, new Rectangle(Point.Empty, size));
-            var diameter = Math.Max(6, size.Width * 7 / 16);
-            var badge = new Rectangle(size.Width - diameter, size.Height - diameter, diameter - 1, diameter - 1);
-            using var fill = new SolidBrush(color);
-            using var outline = new Pen(Color.White, Math.Max(1f, size.Width / 16f));
-            graphics.FillEllipse(fill, badge);
-            graphics.DrawEllipse(outline, badge);
+            var diameter = Math.Max(9f, MathF.Round(size.Width * 0.6f));
+            var rim = Math.Max(1f, MathF.Round(size.Width / 16f));
+            var lamp = new RectangleF(size.Width - diameter, size.Height - diameter, diameter, diameter);
+            using (var edge = new SolidBrush(Color.FromArgb(16, 16, 16))) graphics.FillEllipse(edge, lamp);
+            lamp.Inflate(-rim, -rim);
+            using (var ring = new SolidBrush(Color.White)) graphics.FillEllipse(ring, lamp);
+            lamp.Inflate(-rim, -rim);
+            using (var fill = new SolidBrush(color)) graphics.FillEllipse(fill, lamp);
         }
 
         var handle = bitmap.GetHicon();
