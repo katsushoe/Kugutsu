@@ -119,7 +119,8 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - LogTotalSizeMiBはLogFileSizeMiB以上とします。要求期限と操作期限は独立して指定でき、先に到達した方を適用します。EnabledUiDriversは既知の名前を1件以上、重複せず指定します。ドライバ名とブラウザ種類は小文字の定義名を使います。未実装・未導入のドライバであること自体は設定エラーにしません。
 - 起動対象IDはASCII英字で始まる1～64文字の英数字・アンダースコア・ハイフン・ピリオドとし、大文字小文字を区別して一意にします。実行パスは絶対.exeパス、固定引数は文字列配列（NUL禁止）です。BrowserLaunchTargetsの参照先は登録済みIDとします。TerminalLaunchTargetIdとPowerShellLaunchTargetIdはnullで未設定を表せます。未登録のIDも機能未設定として扱うため、初期の空のAllowedLaunchTargetsで起動できます。ブラウザ・WebDriverの存在と版の適合はセットアップ／利用時に確認します。
 - 実行時にログファイルを出力します。
-- ログ形式はUTF-8（BOMなし）・LF区切りのJSON Linesとします。標準の行形式に代えて、timestamp（UTC・ISO 8601）、level、component、event、outcome、request_id、operation_kind、operation_index、elapsed_ms、error_code、source_file、source_lineだけを保存します。値がない任意項目はnullです。要求IDはUUID、操作種別・イベント・成否・診断コードは内部の列挙値とし、ソース位置は呼出し元ファイル名と行番号です。
+- ログ形式はUTF-8（BOMなし）・LF区切りのJSON Linesとします。標準の行形式に代えて、timestamp（UTC・ISO 8601）、level、component、event、outcome、request_id、operation_kind、operation_index、elapsed_ms、error_code、source_file、source_line、failure_stage、failure_kind、inner_failure_kind、http_statusだけを保存します。値がない任意項目はnullです。要求IDはUUID、操作種別・イベント・成否・診断コードは内部の列挙値とし、ソース位置は呼出し元ファイル名と行番号です。
+- プロキシが失敗で終了する場合は、固定イベントMcpFailureDetailをWarningで記録します。failure_stageは終了の契機または失敗箇所（EndOfInput、Input、Output、Recovery、Session）、failure_kindとinner_failure_kindは例外とその直接の内部例外の固定分類（HttpStatus、InvalidData、Io、Cancelled等）、http_statusはHTTP応答の状態コード（100～599）です。例外の型名・文言・内部例外の本文は保存しません。
 - 本体はkugutsu、プロキシはkugutsu-proxyを接頭辞とし、起動時刻とランダムIDを含む別々の.jsonlファイルをlogsへ作成します。複数プロキシの同時書込みを分離し、同一ファイルへの書込みはプロセス内で直列化・毎行フラッシュします。既存ログは上書きしません。
 - パス解決後にログファイルを開き、設定読込み前の最小レベルはInformation、設定検証後はLogLevelを適用します。ファイルを作成できない場合の診断は本体がTrace出力、プロキシが標準エラー出力を使い、起動を終了コード1で停止します。ファイル書込み・終了時のフラッシュ失敗も、固定のLogWriteFailure診断後に終了コード1で停止します。標準出力へ診断を出しません。
 - ログへの入力は専用の型付きイベントAPIに限定します。汎用ILoggerのメッセージ状態・フォーマッター・スコープ・カテゴリ文字列・例外本文・内部例外は保存しません。例外は固定の診断分類だけに変換します。後続の要求処理・操作ハンドラーは共通APIへ接続します。
