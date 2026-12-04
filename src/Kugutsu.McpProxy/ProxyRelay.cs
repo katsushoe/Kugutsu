@@ -59,9 +59,12 @@ internal static class ProxyRelay
             logger, recovery, requests, session);
         var output = ForwardOutputAsync(upstream, stdio, settings.RequestTimeoutSeconds,
             lifetime.Token, requests);
+        var trigger = LogFailureStage.EndOfInput;
         try
         {
             var first = await Task.WhenAny(input, output, endOfInput.Task);
+            trigger = first == input ? LogFailureStage.Input
+                : first == output ? LogFailureStage.Output : LogFailureStage.EndOfInput;
             await first;
             if (first == output && !lifetime.IsCancellationRequested)
             { throw new ProxyException(LogError.McpTransportFailed); }
@@ -73,7 +76,13 @@ internal static class ProxyRelay
             try { await Task.WhenAll(input, output, recovery.Completion, session.Completion); }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
             catch (Exception exception)
-            { throw Classify(exception); }
+            {
+                // 終了の契機と、失敗した各処理の例外分類だけを記録する。例外文言は保存しない。
+                logger.WriteTrigger(trigger);
+                WriteFaults(logger, (input, LogFailureStage.Input), (output, LogFailureStage.Output),
+                    (recovery.Completion, LogFailureStage.Recovery), (session.Completion, LogFailureStage.Session));
+                throw Classify(exception);
+            }
         }
         logger.WriteEvent(LogLevel.Information, LogEvent.McpDisconnected, LogOutcome.Succeeded);
     }
@@ -134,7 +143,11 @@ internal static class ProxyRelay
             catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
             { await lifetime.CancelAsync(); throw new ProxyException(LogError.Timeout); }
             catch (Exception exception) when (exception is not OperationCanceledException)
-            { await lifetime.CancelAsync(); throw Classify(exception); }
+            {
+                logger.WriteFailure(LogFailureStage.Input, exception);
+                await lifetime.CancelAsync();
+                throw Classify(exception);
+            }
             finally { slots.Release(); }
         }
         try
@@ -151,6 +164,15 @@ internal static class ProxyRelay
         {
             await lifetime.CancelAsync();
             await Task.WhenAll(pending);
+        }
+    }
+
+    private static void WriteFaults(ILogger logger, params (Task Task, LogFailureStage Stage)[] tasks)
+    {
+        foreach (var (task, stage) in tasks)
+        {
+            if (task.Exception?.InnerException is { } failure)
+            { logger.WriteFailure(stage, failure); }
         }
     }
 

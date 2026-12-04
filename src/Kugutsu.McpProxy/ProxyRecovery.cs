@@ -96,7 +96,11 @@ internal sealed class ProxyRecovery(HttpClient client, Uri endpoint, int timeout
                         return;
                     }
                     if (!IsTransient(response.StatusCode))
-                    { throw new ProxyException(LogError.ConfigurationInvalid); }
+                    {
+                        logger.WriteStatus(LogFailureStage.Recovery, (int)response.StatusCode,
+                            LogError.ConfigurationInvalid);
+                        throw new ProxyException(LogError.ConfigurationInvalid);
+                    }
                     logger.WriteEvent(LogLevel.Warning, LogEvent.McpReconnecting, LogOutcome.Failed,
                         error: LogError.McpTransportFailed);
                 }

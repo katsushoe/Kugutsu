@@ -119,7 +119,8 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - LogTotalSizeMiBはLogFileSizeMiB以上とします。要求期限と操作期限は独立して指定でき、先に到達した方を適用します。EnabledUiDriversは既知の名前を1件以上、重複せず指定します。ドライバ名とブラウザ種類は小文字の定義名を使います。未実装・未導入のドライバであること自体は設定エラーにしません。
 - 起動対象IDはASCII英字で始まる1～64文字の英数字・アンダースコア・ハイフン・ピリオドとし、大文字小文字を区別して一意にします。実行パスは絶対.exeパス、固定引数は文字列配列（NUL禁止）です。BrowserLaunchTargetsの参照先は登録済みIDとします。TerminalLaunchTargetIdとPowerShellLaunchTargetIdはnullで未設定を表せます。未登録のIDも機能未設定として扱うため、初期の空のAllowedLaunchTargetsで起動できます。ブラウザ・WebDriverの存在と版の適合はセットアップ／利用時に確認します。
 - 実行時にログファイルを出力します。
-- ログ形式はUTF-8（BOMなし）・LF区切りのJSON Linesとします。標準の行形式に代えて、timestamp（UTC・ISO 8601）、level、component、event、outcome、request_id、operation_kind、operation_index、elapsed_ms、error_code、source_file、source_lineだけを保存します。値がない任意項目はnullです。要求IDはUUID、操作種別・イベント・成否・診断コードは内部の列挙値とし、ソース位置は呼出し元ファイル名と行番号です。
+- ログ形式はUTF-8（BOMなし）・LF区切りのJSON Linesとします。標準の行形式に代えて、timestamp（UTC・ISO 8601）、level、component、event、outcome、request_id、operation_kind、operation_index、elapsed_ms、error_code、source_file、source_line、failure_stage、failure_kind、inner_failure_kind、http_statusだけを保存します。値がない任意項目はnullです。要求IDはUUID、操作種別・イベント・成否・診断コードは内部の列挙値とし、ソース位置は呼出し元ファイル名と行番号です。
+- プロキシが失敗で終了する場合は、固定イベントMcpFailureDetailをWarningで記録します。failure_stageは終了の契機または失敗箇所（EndOfInput、Input、Output、Recovery、Session）、failure_kindとinner_failure_kindは例外とその直接の内部例外の固定分類（HttpStatus、InvalidData、Io、Cancelled等）、http_statusはHTTP応答の状態コード（100～599）です。例外の型名・文言・内部例外の本文は保存しません。
 - 本体はkugutsu、プロキシはkugutsu-proxyを接頭辞とし、起動時刻とランダムIDを含む別々の.jsonlファイルをlogsへ作成します。複数プロキシの同時書込みを分離し、同一ファイルへの書込みはプロセス内で直列化・毎行フラッシュします。既存ログは上書きしません。
 - パス解決後にログファイルを開き、設定読込み前の最小レベルはInformation、設定検証後はLogLevelを適用します。ファイルを作成できない場合の診断は本体がTrace出力、プロキシが標準エラー出力を使い、起動を終了コード1で停止します。ファイル書込み・終了時のフラッシュ失敗も、固定のLogWriteFailure診断後に終了コード1で停止します。標準出力へ診断を出しません。
 - ログへの入力は専用の型付きイベントAPIに限定します。汎用ILoggerのメッセージ状態・フォーマッター・スコープ・カテゴリ文字列・例外本文・内部例外は保存しません。例外は固定の診断分類だけに変換します。後続の要求処理・操作ハンドラーは共通APIへ接続します。
@@ -175,7 +176,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - MCPツール一覧は次のとおりです。全ツールは認証済み要求のみを受理し、共通応答形式は本節の後半に定めます。
 - P02-04では`get_version`だけを公開します。引数なしで即時応答し、操作バッファ・要求ID・MCPロックを必要としません。認証・Host／Origin検証はHTTPホストの全要求向け処理を適用します。
-- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.2.0です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
+- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.0です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
 - SDKのCallToolResultへ共通応答を変換し、structuredContentとcontent内のJSONテキストを一致させます。isErrorはfalseです。版情報を設定ファイルから上書きせず、ツール呼出しでディスク・資格情報の再読込みやウィンドウ操作を行いません。
 
 | MCPツール | 用途 | 主な入力 | 返却内容・動作 |
@@ -694,21 +695,21 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - P15-08 Aloeシグナル連携：Aloeプリリュードにregister_signal(conditionJson, retentionSeconds)、wait_for_signal(signalId, timeoutMs)、unregister_signal(signalId)を追加する。各関数は既存ディスパッチの同名操作を親側で実行し、登録ID・signaled/timeout・解除済み結果をAloeへ返す。操作前後のロック所有者照合、既存の操作期限・要求取消を適用する。一般用途I/Oは増やさない。全体ビルド成功、Aloeサンプル実行・MCP実機動作は未検証。
 
-- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合・署名は後続項目。
+- P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合はP16-02で完了（MSIビルド時にinstallation.jsonを生成）。2026-12-04時点でKugutsu.exe・Kugutsu.msi・Kugutsu.Setup.exeはいずれも未署名で、コード署名は未実施。
 
 - P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。
 
-- P16-03 MCP資格情報初期生成：CredentialLoader.EnsureCreatedはユーザー単位Mutex下で既存資格情報を検証し、欠落時だけ32バイト乱数由来のURL-safe tokenをCredWriteで保存する。Mainの限定CLIフラグをFileRef deferred MSI actionがImpersonate=yesで起動し、値を引数・ログ・ファイルへ出力しない。修復・更新・再インストールは既存値を維持し、uninstallでは削除しない。対話的な導入ユーザーのCredential Managerを対象とし、SYSTEM無人配布で対話ユーザー用を生成できない制約を説明。ソリューションとWiX ICE検証付きMSIビルド成功（警告0・エラー0）。Windows実資格情報の作成は実行していない。
+- P16-03 MCP資格情報初期生成：CredentialLoader.EnsureCreatedはユーザー単位Mutex下で既存資格情報を検証し、欠落時だけ32バイト乱数由来のURL-safe tokenをCredWriteで保存する。Mainの限定CLIフラグをFileRef deferred MSI actionがImpersonate=yesで起動し、値を引数・ログ・ファイルへ出力しない。修復・更新・再インストールは既存値を維持し、uninstallでは削除しない。対話的な導入ユーザーのCredential Managerを対象とし、SYSTEM無人配布で対話ユーザー用を生成できない制約を説明。ソリューションとWiX ICE検証付きMSIビルド成功（警告0・エラー0）。2026-12-01にBurnセットアップ1.0.2の無人修復で、削除済みの資格情報が導入ユーザーのCredential Managerへ新規作成されることを確認（長さ86バイト、値は読み取っていない）。更新・アンインストール・再インストールでは既存資格情報の作成日時が変わらないことを2026-11-29に確認済み。新規作成後に起動したKugutsu.McpProxyからinitializeとtools/list（14件）が成功することを2026-12-04に確認。資格情報の作り直し前から動いているプロキシは古い値を保持するため、AIクライアントの再起動が必要。
 
 - P16-04 ユーザー単位ログオン起動：インストーラーはHKCU\Software\Microsoft\Windows\CurrentVersion\RunのKugutsu値に、インストールされたbin\Kugutsu.exeを引用符付きで設定する。値は導入ユーザーのみへ登録し、アンインストール時はMSI管理コンポーネントで除去する。アプリを実起動・インストールせず、WiX ICE検証付きx86 MSIビルド成功（警告0・エラー0）。
 
-- P16-05 launch_target_detection：起動対象検出: MSIの遅延カスタムアクションから--detect-launch-targetsを実行し、App Paths／既知配置に存在する起動ファイルのみを検出設定ファイルへ記録します。設定ロードは明示的なappsettings.jsonを優先し、未検出対象を許可しません。アプリ別・シェル別ブラウザ別の検出結果と未検出は検証環境で確認する。
+- P16-05 launch_target_detection：起動対象検出: MSIの遅延カスタムアクションから--detect-launch-targetsを実行し、App Paths／既知配置に存在する起動ファイルのみを検出設定ファイルへ記録します。設定ロードは明示的なappsettings.jsonを優先し、未検出対象を許可しません。2026-11-29の再インストールで、detected-launch-targets.jsonにAllowedLaunchTargets、Terminal・PowerShell・Console Hostの起動対象ID、Firefox・Chrome・Edgeの起動対象とドライバーパスが生成されることを確認。未検出の対象がある環境での動作は未検証。
 
 - P16-06 webdriver_distribution：WebDriver配布: Setupは検出／手動設定されたFirefox・Chrome・Edgeだけを対象にし、Chrome for Testingのbuild別JSON、Microsoft Edge WebDriverのbuild別配布、geckodriver 0.36.0をHTTPS取得します。win32/win64の単一exeだけを抽出し、Edge／Firefoxは期待発行者のAuthenticode署名を検証します。未署名ChromeDriverは公式HTTPS配布元・Chrome buildメタデータ・実行ファイル4部FileVersionの完全一致を要求し、方式とSHA-256をマニフェストへ記録します。Googleの公式署名・チェックサム不在とローカルSHA-256の限界をADR 0011へ記録します。
 
 - P16-07 ocr_model_distribution：OCRモデル配布: MSI作成時にTesseractLocalOcr.csの固定モデル／ネイティブDLL名とSHA-256を正本として照合し、eng/jpn traineddata、x86 native DLL 2件、tessdata_fastライセンスをinstallation.jsonへ記録します。配布元データ・版・ハッシュ・ライセンスのいずれかが欠落または不一致ならMSI作成を失敗させます。実行時の既存SHA-256再検証を保持します。
 
-- P16-08 dotnet_runtime_detection：.NET Runtime検出: Setup prerequisite script reads HKLM 32-bit view under InstalledVersions/x86, checks registered 10.0.x versions and the matching runtime directories for Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, and Microsoft.AspNetCore.App. It does not accept x64-only installs. JSON report plus exit codes 0=satisfied, 1=missing framework, 2=detection failure is the interface for the Burn bundle. PowerShell syntax is parsed; execution and installer integration await the Burn phase.
+- P16-08 dotnet_runtime_detection：.NET Runtime検出: Setup prerequisite script reads HKLM 32-bit view under InstalledVersions/x86, checks registered 10.0.x versions and the matching runtime directories for Microsoft.NETCore.App, Microsoft.WindowsDesktop.App, and Microsoft.AspNetCore.App. It does not accept x64-only installs. JSON report plus exit codes 0=satisfied, 1=missing framework, 2=detection failure is the interface for the Burn bundle. The Burn bundle does not call this script; it detects the runtimes with WiX DotNetCoreSearch (P16-09). On 2026-12-04 the script returned satisfied with exit code 0 on this PC in both Windows PowerShell 5.1 and PowerShell 7, after replacing IsPathFullyQualified, which Windows PowerShell 5.1 lacks and which made it always report detection_failed.
 
 - P16-09 burn_runtime_bundle：Build downloads latest stable x86 .NET 10 Desktop and ASP.NET Core Runtime installers from Microsoft release metadata, verifies HTTPS source, metadata SHA-512 and Microsoft Authenticode signature, records versions and hashes in dotnet-runtimes.json, and embeds both in Kugutsu.Setup.exe. Burn detects installed x86 10.x frameworks and installs only missing prerequisites. Build succeeded with zero warnings/errors. On 2026-10-14 the runtimes were already present and setup 1.0.1 installed successfully to E:\Kugutsu; Kugutsu.exe started successfully.
 

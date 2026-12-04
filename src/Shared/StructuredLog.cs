@@ -17,7 +17,7 @@ internal enum LogEvent
     OperationCompleted, LockAcquired, LockRenewed, LockReleased, LockExpired,
     SignalRegistered, SignalChanged, SignalRemoved, RequestCancellationRequested,
     EmergencyStopActivated, OperationAdmissionResumed,
-    ForceUnlockRequested, ForceUnlockCompleted,
+    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail,
 }
 
 /// <summary>Operation categories without input values or target names.</summary>
@@ -29,10 +29,24 @@ internal enum LogOutcome { Started, Succeeded, Failed, Cancelled, TimedOut }
 /// <summary>Diagnostic codes independent of exception messages.</summary>
 internal enum LogError { ConfigurationInvalid, IoFailure, PermissionDenied, UnexpectedFailure, OperationFailed, Cancelled, Timeout, RequestTimeout, LogWriteFailed, CredentialMissing, CredentialInvalid, CredentialUnavailable, HttpPortInUse, HttpHostStartFailed, McpAuthenticationFailed, McpTransportFailed, McpProtocolFailed, McpSessionFailed, InstanceAlreadyRunning, HttpHostStopFailed }
 
+/// <summary>Relay part where a failure was observed.</summary>
+internal enum LogFailureStage { EndOfInput, Input, Output, Recovery, Session }
+
+/// <summary>Exception categories recorded without type names or messages.</summary>
+internal enum LogFailureKind
+{
+    HttpStatus, HttpNoStatus, InvalidData, Io, Cancelled, Timeout, McpProtocol, Mcp,
+    ObjectDisposed, InvalidOperation, Json, Proxy, Aggregate, Other
+}
+
+/// <summary>Fixed diagnostic metadata for a relay failure.</summary>
+internal sealed record LogFailureDetail(LogFailureStage Stage, LogFailureKind? Kind = null,
+    LogFailureKind? InnerKind = null, int? HttpStatus = null);
+
 /// <summary>Only explicitly permitted metadata may be passed to the provider.</summary>
 internal sealed record SafeLogEntry(LogEvent Event, LogOutcome Outcome, Guid? RequestId,
     LogOperation? Operation, int? OperationIndex, long? ElapsedMilliseconds, LogError? Error,
-    string SourceFile, int SourceLine);
+    string SourceFile, int SourceLine, LogFailureDetail? Failure = null);
 
 /// <summary>Writes fixed events without accepting arbitrary messages or exception text.</summary>
 internal static class AuditLog
@@ -55,6 +69,27 @@ internal static class AuditLog
         var entry = new SafeLogEntry(logEvent, outcome, requestId, operation, operationIndex,
             elapsedMilliseconds, error, Path.GetFileName(sourceFile), sourceLine);
         logger.Log(level, new EventId((int)logEvent), entry, null, static (state, _) => state.Event.ToString());
+    }
+
+    /// <summary>Writes the relay part and exception categories of a failure, never exception text.</summary>
+    public static void WriteFailureDetail(this ILogger logger, LogLevel level, LogFailureDetail detail,
+        LogError? error = null, [CallerFilePath] string sourceFile = "", [CallerLineNumber] int sourceLine = 0)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(detail);
+        if (!Enum.IsDefined(level) || level == LogLevel.None || !Enum.IsDefined(detail.Stage)
+            || (detail.Kind.HasValue && !Enum.IsDefined(detail.Kind.Value))
+            || (detail.InnerKind.HasValue && !Enum.IsDefined(detail.InnerKind.Value))
+            || detail.HttpStatus is < 100 or > 599
+            || (error.HasValue && !Enum.IsDefined(error.Value)) || sourceLine < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(detail), "Invalid audit metadata.");
+        }
+
+        var entry = new SafeLogEntry(LogEvent.McpFailureDetail, LogOutcome.Failed, null, null, null, null,
+            error, Path.GetFileName(sourceFile), sourceLine, detail);
+        logger.Log(level, new EventId((int)LogEvent.McpFailureDetail), entry, null,
+            static (state, _) => state.Event.ToString());
     }
 
     /// <summary>Classifies failures without retaining their messages or inner exceptions.</summary>
@@ -162,6 +197,10 @@ internal sealed class StructuredLogProvider : ILoggerProvider
         error_code = entry.Error?.ToString(),
         source_file = entry.SourceFile,
         source_line = entry.SourceLine,
+        failure_stage = entry.Failure?.Stage.ToString(),
+        failure_kind = entry.Failure?.Kind?.ToString(),
+        inner_failure_kind = entry.Failure?.InnerKind?.ToString(),
+        http_status = entry.Failure?.HttpStatus,
     });
 
     private void Emit(LogLevel level, SafeLogEntry entry)

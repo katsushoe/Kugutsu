@@ -13,7 +13,7 @@ try {
     if ($null -eq $installKey) { throw 'The x86 .NET installation registration is absent.' }
     try { $dotnetRoot = $installKey.GetValue('InstallLocation') -as [string] }
     finally { $installKey.Dispose() }
-    if ([string]::IsNullOrWhiteSpace($dotnetRoot) -or -not [IO.Path]::IsPathFullyQualified($dotnetRoot)) {
+    if ([string]::IsNullOrWhiteSpace($dotnetRoot) -or $dotnetRoot -notmatch '^(?:[A-Za-z]:\\|\\\\)') {
         throw 'The x86 .NET installation path is invalid.'
     }
 
