@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Diagnostics;
+using System.Globalization;
 using Kugutsu.Contracts;
 using Kugutsu.Hosting;
 
@@ -17,7 +18,9 @@ internal sealed class PowerShellLaunchOperation(KugutsuOptions settings, LaunchT
             { throw new WindowReferenceException(ErrorCode.CONSOLE_HOST_NOT_FOUND); }
             using var lease = await ResolveShellAsync(shellId, token);
             var flavor = PowerShellTargetInfo.Read(lease.Target);
-            probe.EnsureAvailable(token);
+            try { probe.EnsureAvailable(token); }
+            catch (WindowReferenceException) when (!token.IsCancellationRequested)
+            { probe.ReportFailure(LogFailureStage.ProbeUnavailable, 0); throw; }
             ApplicationReference host;
             try
             {
@@ -35,12 +38,28 @@ internal sealed class PowerShellLaunchOperation(KugutsuOptions settings, LaunchT
             { throw new WindowReferenceException(ErrorCode.CONSOLE_HOST_NOT_FOUND); }
             // Windowsはコンソールウィンドウの所有プロセスを接続中のシェルとして返すため、
             // 先にConsole Host配下のシェルを特定し、そのシェルの表示ウィンドウを待つ。
-            var shell = await tree.FindAsync(host, lease.Target, token);
-            var info = await open.WaitAsync(shell, false, token);
+            var step = Stopwatch.GetTimestamp();
+            ApplicationReference shell;
+            try { shell = await tree.FindAsync(host, lease.Target, token); }
+            catch (WindowReferenceException) when (!token.IsCancellationRequested)
+            { probe.ReportFailure(LogFailureStage.ShellLookup, ConsoleAssociationProbe.Elapsed(step)); throw; }
+            step = Stopwatch.GetTimestamp();
+            WindowInfo info;
+            try { info = await open.WaitAsync(shell, false, token); }
+            catch (WindowReferenceException) when (!token.IsCancellationRequested)
+            { probe.ReportFailure(LogFailureStage.ShellWindow, ConsoleAssociationProbe.Elapsed(step)); throw; }
             var window = windows.Resolve(info.WindowId);
             var binding = new ConsoleShellBinding(host, shell, window, flavor, tree, probe, states);
             ShellSessionReference session;
+            step = Stopwatch.GetTimestamp();
             try { session = await sessions.RegisterAsync(binding, token); }
+            catch (WindowReferenceException) when (!token.IsCancellationRequested)
+            {
+                // 照合の詳細な段階は補助プロセス・Bindingが別行で記録する。この行は登録中だったことを示す。
+                probe.ReportFailure(LogFailureStage.SessionRegistration, ConsoleAssociationProbe.Elapsed(step));
+                binding.Dispose();
+                throw;
+            }
             catch { binding.Dispose(); throw; }
             return ResponseJson.ToElement(new { sessionId = session.SessionId, applicationId = shell.ApplicationId,
                 windowId = window.WindowId, processId = shell.ProcessId, shellProcessId = shell.ProcessId,

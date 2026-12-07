@@ -17,12 +17,23 @@ internal sealed class ConsoleShellBinding(ApplicationReference host, Application
 
     public async ValueTask VerifyBindingAsync(CancellationToken token)
     {
-        tree.VerifyRelationship(host, shell, token);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        VerifyRelationship(started, token);
         // コンソールウィンドウはシェルの同世代参照で保持し、Console Hostのコンソールであることは補助プロセスで照合する。
         if (window.Identity.ProcessId != shell.ProcessId || window.Identity.ProcessStartedAt != shell.ProcessStartedAt)
-        { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
+        {
+            probe.ReportFailure(Hosting.LogFailureStage.ShellWindowOwner, ConsoleAssociationProbe.Elapsed(started));
+            throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED);
+        }
         await probe.VerifyAsync(shell, window, token);
-        tree.VerifyRelationship(host, shell, token);
+        VerifyRelationship(started, token);
+    }
+
+    private void VerifyRelationship(long started, CancellationToken token)
+    {
+        try { tree.VerifyRelationship(host, shell, token); }
+        catch (WindowReferenceException) when (!token.IsCancellationRequested)
+        { probe.ReportFailure(Hosting.LogFailureStage.ShellRelationship, ConsoleAssociationProbe.Elapsed(started)); throw; }
     }
 
     public ValueTask FocusAsync(CancellationToken token) => VerifyFocusAsync(token);
