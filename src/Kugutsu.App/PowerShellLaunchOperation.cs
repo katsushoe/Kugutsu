@@ -33,9 +33,11 @@ internal sealed class PowerShellLaunchOperation(KugutsuOptions settings, LaunchT
             }
             catch (WindowReferenceException error) when (error.Code == ErrorCode.APP_NOT_FOUND)
             { throw new WindowReferenceException(ErrorCode.CONSOLE_HOST_NOT_FOUND); }
-            var info = await open.WaitAsync(host, false, token);
-            var window = windows.Resolve(info.WindowId);
+            // Windowsはコンソールウィンドウの所有プロセスを接続中のシェルとして返すため、
+            // 先にConsole Host配下のシェルを特定し、そのシェルの表示ウィンドウを待つ。
             var shell = await tree.FindAsync(host, lease.Target, token);
+            var info = await open.WaitAsync(shell, false, token);
+            var window = windows.Resolve(info.WindowId);
             var binding = new ConsoleShellBinding(host, shell, window, flavor, tree, probe, states);
             ShellSessionReference session;
             try { session = await sessions.RegisterAsync(binding, token); }

@@ -18,7 +18,8 @@ internal sealed class ConsoleShellBinding(ApplicationReference host, Application
     public async ValueTask VerifyBindingAsync(CancellationToken token)
     {
         tree.VerifyRelationship(host, shell, token);
-        if (window.Identity.ProcessId != host.ProcessId || window.Identity.ProcessStartedAt != host.ProcessStartedAt)
+        // コンソールウィンドウはシェルの同世代参照で保持し、Console Hostのコンソールであることは補助プロセスで照合する。
+        if (window.Identity.ProcessId != shell.ProcessId || window.Identity.ProcessStartedAt != shell.ProcessStartedAt)
         { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
         await probe.VerifyAsync(shell, window, token);
         tree.VerifyRelationship(host, shell, token);

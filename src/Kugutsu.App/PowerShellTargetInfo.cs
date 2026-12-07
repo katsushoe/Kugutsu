@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
 using Kugutsu.Contracts;
+using Kugutsu.Hosting;
 
 namespace Kugutsu.App;
 
@@ -10,7 +11,7 @@ internal static class PowerShellTargetInfo
     {
         try
         {
-            var version = FileVersionInfo.GetVersionInfo(target.ExecutablePath);
+            var version = FileVersionInfo.GetVersionInfo(NativeSystemPath.ForAccess(target.ExecutablePath));
             if (version.FileDescription?.Contains("PowerShell", StringComparison.OrdinalIgnoreCase) != true)
             { throw new WindowReferenceException(ErrorCode.POWERSHELL_NOT_FOUND); }
             return Path.GetFileName(target.ExecutablePath).ToLowerInvariant() switch
