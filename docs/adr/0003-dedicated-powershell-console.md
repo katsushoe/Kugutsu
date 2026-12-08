@@ -1,6 +1,6 @@
 # 専用PowerShellコンソールと所属確認プロセス
 
-- Status: 採用（2026-10-13、実機未検証）
+- Status: 採用（2026-10-13、2026-12-07改訂・開発機で実機確認）
 
 ## Context
 
@@ -12,11 +12,11 @@ Windowsの既定ターミナルへ委ねると、PowerShellのコンソールHWN
 
 登録済みシェルはファイル名とPowerShellのファイル説明を確認し、pwsh.exeはPEファイル版のmajor 7を対象とします。この種別情報は内部の対応判定であり、実行したPSVersionTableの取得ではありません。
 
-起動したConsole Hostと一意なPowerShell子孫の世代を照合し、PowerShell自身をapplicationIdへ結び付けます。表示ウィンドウはConsole Hostの同世代参照で保持します。
+起動したConsole Hostと一意なPowerShell子孫の世代を照合し、PowerShell自身をapplicationIdへ結び付けます。表示ウィンドウは、PowerShellを特定した後に、そのPowerShellと同世代の表示ウィンドウ1件として待ち、PowerShellの同世代参照で保持します。Windowsはコンソールウィンドウの所有プロセスを接続中のクライアントとして返すため、Console HostのPIDではウィンドウを特定できません（2026-12-07に実測）。そのウィンドウが当該PowerShellのコンソールであることは、補助プロセスのGetConsoleWindow照合で確認し、Console Hostとの関係はプロセス木の世代照合で確認します。
 
 コンソール所属の確認は同梱の非表示WinExe `Kugutsu.ConsoleProbe.exe`へ分離します。MCP本体はAttachConsoleを呼びません。補助プロセスはPID・開始FILETIME・期待HWNDを受け、対象の開始時刻を確認してAttachConsoleし、GetConsoleWindowと最大1024件のGetConsoleProcessListを照合してFreeConsoleします。入力や終了要求は行いません。
 
-補助プロセスの標準出力は5項目のメタデータJSONだけとし、本体で最大16KiB・深さ4・重複項目・PID・開始時刻・HWND・補助PIDを検証します。シェル以外のクライアントは当該シェルの子孫であることを確認します。所属確認の上限は3秒で、取消・異常終了・コンソール終了競合は入力先不明として拒否します。
+補助プロセスの標準出力は5項目のメタデータJSONだけとし、本体で最大16KiB・深さ4・重複項目・PID・開始時刻・HWND・補助PIDを検証します。シェル以外のクライアントは当該シェルの子孫であることを確認します。所属確認の上限は10秒で（補助プロセスの起動を含む。2026-12-08に3秒から変更）、取消・異常終了・コンソール終了競合は入力先不明として拒否します。
 
 ## 代替案と不採用理由
 

@@ -17,7 +17,7 @@ internal enum LogEvent
     OperationCompleted, LockAcquired, LockRenewed, LockReleased, LockExpired,
     SignalRegistered, SignalChanged, SignalRemoved, RequestCancellationRequested,
     EmergencyStopActivated, OperationAdmissionResumed,
-    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail,
+    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail, ShellBindingFailure,
 }
 
 /// <summary>Operation categories without input values or target names.</summary>
@@ -29,8 +29,13 @@ internal enum LogOutcome { Started, Succeeded, Failed, Cancelled, TimedOut }
 /// <summary>Diagnostic codes independent of exception messages.</summary>
 internal enum LogError { ConfigurationInvalid, IoFailure, PermissionDenied, UnexpectedFailure, OperationFailed, Cancelled, Timeout, RequestTimeout, LogWriteFailed, CredentialMissing, CredentialInvalid, CredentialUnavailable, HttpPortInUse, HttpHostStartFailed, McpAuthenticationFailed, McpTransportFailed, McpProtocolFailed, McpSessionFailed, InstanceAlreadyRunning, HttpHostStopFailed }
 
-/// <summary>Relay part where a failure was observed.</summary>
-internal enum LogFailureStage { EndOfInput, Input, Output, Recovery, Session }
+/// <summary>Relay part or dedicated-console check where a failure was observed.</summary>
+internal enum LogFailureStage
+{
+    EndOfInput, Input, Output, Recovery, Session,
+    ShellLookup, ShellWindow, ShellRelationship, ShellWindowOwner, SessionRegistration,
+    ProbeUnavailable, ProbeStart, ProbeTimeout, ProbeExit, ProbeOutput, ConsoleMembers
+}
 
 /// <summary>Exception categories recorded without type names or messages.</summary>
 internal enum LogFailureKind
@@ -89,6 +94,23 @@ internal static class AuditLog
         var entry = new SafeLogEntry(LogEvent.McpFailureDetail, LogOutcome.Failed, null, null, null, null,
             error, Path.GetFileName(sourceFile), sourceLine, detail);
         logger.Log(level, new EventId((int)LogEvent.McpFailureDetail), entry, null,
+            static (state, _) => state.Event.ToString());
+    }
+
+    /// <summary>Writes which dedicated-console check failed and how long it ran, never exception text.</summary>
+    public static void WriteShellBindingFailure(this ILogger logger, LogFailureStage stage, long? elapsedMilliseconds,
+        LogError? error = null, [CallerFilePath] string sourceFile = "", [CallerLineNumber] int sourceLine = 0)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!Enum.IsDefined(stage) || stage < LogFailureStage.ShellLookup || elapsedMilliseconds < 0
+            || (error.HasValue && !Enum.IsDefined(error.Value)) || sourceLine < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stage), "Invalid audit metadata.");
+        }
+
+        var entry = new SafeLogEntry(LogEvent.ShellBindingFailure, LogOutcome.Failed, null, LogOperation.PowerShell,
+            null, elapsedMilliseconds, error, Path.GetFileName(sourceFile), sourceLine, new LogFailureDetail(stage));
+        logger.Log(LogLevel.Warning, new EventId((int)LogEvent.ShellBindingFailure), entry, null,
             static (state, _) => state.Event.ToString());
     }
 

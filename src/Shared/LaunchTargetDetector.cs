@@ -35,7 +35,8 @@ internal static class LaunchTargetDetector
     private static bool AddPath(List<LaunchTargetOptions> targets, string id, string? path, out string? targetId)
     {
         targetId = null;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { return false; }
+        // System32の64ビット専用ファイルは、32ビットプロセスからはSysnative経由でだけ存在を確認できる。
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(NativeSystemPath.ForAccess(path))) { return false; }
         targets.Add(new LaunchTargetOptions { Id = id, ExecutablePath = Path.GetFullPath(path) });
         targetId = id;
         return true;

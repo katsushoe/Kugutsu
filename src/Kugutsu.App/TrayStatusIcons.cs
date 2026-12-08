@@ -14,8 +14,9 @@ internal enum McpServerLampState
 /// <summary>Kugutsuアイコンへ状態ランプを重ねたトレイアイコンと、メニュー用ランプ画像を保持する。</summary>
 internal sealed class TrayStatusIcons : IDisposable
 {
-    private static readonly Color AcceptingColor = Color.FromArgb(46, 204, 64);
-    private static readonly Color TransitioningColor = Color.FromArgb(240, 173, 40);
+    // Itoguruma・Moyai・Githubieのランプと同じ色。
+    private static readonly Color AcceptingColor = Color.FromArgb(40, 190, 70);
+    private static readonly Color TransitioningColor = Color.FromArgb(240, 170, 30);
     private static readonly Color StoppedColor = Color.FromArgb(150, 150, 150);
 
     private readonly Icon _accepting;
@@ -87,21 +88,20 @@ internal sealed class TrayStatusIcons : IDisposable
 
     private static Icon WithBadge(Icon baseIcon, Color color)
     {
-        // アイコン右下に円形ランプを重ねる。白い人形に白縁が溶け込まないよう、
-        // 外側から黒縁・白縁・状態色の三層にする（Kugutsuアイコンの黒い輪郭に合わせる）。
+        // Itoguruma・Moyai・Githubieのトレイと同じく、アイコン右下に幅の半分ほどの円形ランプを
+        // 白い縁取り付きで重ねる。
         var size = SystemInformation.SmallIconSize;
         using var bitmap = new Bitmap(size.Width, size.Height);
         using (var graphics = Graphics.FromImage(bitmap))
         {
-            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            graphics.Clear(Color.Transparent);
             graphics.DrawIcon(baseIcon, new Rectangle(Point.Empty, size));
-            var diameter = Math.Max(9f, MathF.Round(size.Width * 0.6f));
-            var rim = Math.Max(1f, MathF.Round(size.Width / 16f));
+            graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var diameter = Math.Max(7f, size.Width * 0.5f);
             var lamp = new RectangleF(size.Width - diameter, size.Height - diameter, diameter, diameter);
-            using (var edge = new SolidBrush(Color.FromArgb(16, 16, 16))) graphics.FillEllipse(edge, lamp);
-            lamp.Inflate(-rim, -rim);
             using (var ring = new SolidBrush(Color.White)) graphics.FillEllipse(ring, lamp);
-            lamp.Inflate(-rim, -rim);
+            var inset = Math.Max(1f, diameter / 7f);
+            lamp.Inflate(-inset, -inset);
             using (var fill = new SolidBrush(color)) graphics.FillEllipse(fill, lamp);
         }
 

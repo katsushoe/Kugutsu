@@ -10,6 +10,15 @@ namespace Kugutsu.App;
 
 internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<ConsoleAssociationProbe> logger)
 {
+    /// <summary>補助プロセスの起動・ログ準備・設定読込みを含む期限。起動だけで約1秒かかるため余裕を持たせる。</summary>
+    internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
+
+    /// <summary>専用コンソールの照合で失敗した段階と所要時間だけを記録する。例外の文言は保存しない。</summary>
+    internal void ReportFailure(LogFailureStage stage, long elapsedMilliseconds, LogError error = LogError.OperationFailed,
+        [System.Runtime.CompilerServices.CallerFilePath] string sourceFile = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int sourceLine = 0) =>
+        logger.WriteShellBindingFailure(stage, elapsedMilliseconds, error, sourceFile, sourceLine);
+
     internal void EnsureAvailable(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -20,7 +29,10 @@ internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<C
 
     internal async ValueTask VerifyAsync(ApplicationReference shell, WindowReference window, CancellationToken token)
     {
-        EnsureAvailable(token);
+        var started = Stopwatch.GetTimestamp();
+        try { EnsureAvailable(token); }
+        catch (WindowReferenceException) when (!token.IsCancellationRequested)
+        { ReportFailure(LogFailureStage.ProbeUnavailable, 0); throw; }
         var path = Path.Combine(AppContext.BaseDirectory, "Kugutsu.ConsoleProbe.exe");
         var start = new ProcessStartInfo(path) { UseShellExecute = false, ErrorDialog = false, CreateNoWindow = true,
             RedirectStandardOutput = true, WorkingDirectory = AppContext.BaseDirectory };
@@ -28,13 +40,15 @@ internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<C
         start.ArgumentList.Add(shell.ProcessStartedAt.ToString(CultureInfo.InvariantCulture));
         var expectedWindow = unchecked((ulong)(nuint)window.Identity.Handle);
         start.ArgumentList.Add(expectedWindow.ToString(CultureInfo.InvariantCulture));
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var timeout = new CancellationTokenSource(Deadline);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, timeout.Token);
         Process? process = null;
+        var stage = LogFailureStage.ProbeStart;
         try
         {
             token.ThrowIfCancellationRequested();
             process = Process.Start(start) ?? throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED);
+            stage = LogFailureStage.ProbeTimeout;
             using var output = new MemoryStream();
             var buffer = new byte[1024];
             int count;
@@ -44,7 +58,9 @@ internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<C
                 output.Write(buffer, 0, count);
             }
             await process.WaitForExitAsync(linked.Token);
+            stage = LogFailureStage.ProbeExit;
             if (process.ExitCode != 0) { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
+            stage = LogFailureStage.ProbeOutput;
             using var document = JsonDocument.Parse(output.ToArray(), new JsonDocumentOptions { MaxDepth = 4 });
             var data = document.RootElement;
             if (data.ValueKind != JsonValueKind.Object || data.EnumerateObject().Count() != 5
@@ -58,13 +74,22 @@ internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<C
             if (ids.Length is < 2 or > 1024 || !ids.Contains((uint)shell.ProcessId) || !ids.Contains((uint)process.Id)
                 || ids.Distinct().Count() != ids.Length)
             { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
+            stage = LogFailureStage.ConsoleMembers;
             tree.VerifyConsoleMembers(shell, ids, process.Id, token);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
+        {
+            ReportFailure(LogFailureStage.ProbeTimeout, Elapsed(started), LogError.Timeout);
+            throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED);
+        }
         catch (Exception error) when (error is Win32Exception or IOException or JsonException or InvalidOperationException
             or KeyNotFoundException or FormatException or OverflowException)
-        { throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED); }
+        {
+            ReportFailure(stage, Elapsed(started));
+            throw new WindowReferenceException(ErrorCode.SESSION_TARGET_UNRESOLVED);
+        }
+        catch (WindowReferenceException) when (!token.IsCancellationRequested)
+        { ReportFailure(stage, Elapsed(started)); throw; }
         finally
         {
             if (process is not null)
@@ -80,4 +105,6 @@ internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<C
             }
         }
     }
+
+    internal static long Elapsed(long started) => (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 }

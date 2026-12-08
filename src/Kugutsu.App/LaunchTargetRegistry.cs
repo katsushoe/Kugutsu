@@ -55,8 +55,10 @@ internal sealed class LaunchTargetRegistry
             { throw new WindowReferenceException(ErrorCode.LAUNCH_TARGET_NOT_ALLOWED); }
             if (new DriveInfo(root).DriveType is not (DriveType.Fixed or DriveType.Removable or DriveType.CDRom or DriveType.Ram))
             { throw new WindowReferenceException(ErrorCode.LAUNCH_TARGET_NOT_ALLOWED); }
-            VerifyPath(path, token);
-            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
+            // 照合は正規のSystem32パスで行い、ファイルを開く時だけWOW64のリダイレクトを避ける。
+            var access = NativeSystemPath.ForAccess(path);
+            VerifyPath(access, token);
+            stream = new FileStream(access, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             var before = ReadIdentity(stream.SafeFileHandle);
             if (before.Length is 0 or > 536870912)
@@ -68,7 +70,7 @@ internal sealed class LaunchTargetRegistry
             { throw new WindowReferenceException(ErrorCode.LAUNCH_TARGET_NOT_ALLOWED); }
             var hash = await SHA256.HashDataAsync(stream, token);
             var after = ReadIdentity(stream.SafeFileHandle);
-            VerifyPath(path, token);
+            VerifyPath(access, token);
             if (before != after) { throw new WindowReferenceException(ErrorCode.LAUNCH_TARGET_NOT_ALLOWED); }
             lock (entry.Gate)
             {

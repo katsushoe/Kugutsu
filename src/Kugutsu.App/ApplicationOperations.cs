@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Kugutsu.Contracts;
+using Kugutsu.Hosting;
 
 namespace Kugutsu.App;
 
@@ -19,7 +20,7 @@ internal sealed class ApplicationOperations(LaunchTargetRegistry targets, Applic
         {
             using var reservation = applications.Reserve(token);
             using var lease = await targets.ResolveAsync(targetId, token);
-            var start = new ProcessStartInfo(lease.Target.ExecutablePath)
+            var start = new ProcessStartInfo(NativeSystemPath.ForAccess(lease.Target.ExecutablePath))
             {
                 UseShellExecute = false, ErrorDialog = false, CreateNoWindow = createNoWindow,
                 RedirectStandardOutput = createNoWindow, RedirectStandardError = createNoWindow,
