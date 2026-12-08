@@ -38,7 +38,7 @@ internal static class ProxyRelay
         using var httpClient = provider.GetRequiredService<IHttpClientFactory>().CreateClient("Kugutsu");
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         using var session = new ProxySession(httpClient, new Uri(settings.ServerUrl!, UriKind.Absolute),
-            settings.RequestTimeoutSeconds, lifetime.Token);
+            settings.RequestTimeoutSeconds, logger, lifetime.Token);
         await using var connector = new HttpClientTransport(new HttpClientTransportOptions
         {
             Endpoint = new Uri(settings.ServerUrl!, UriKind.Absolute), Name = "Kugutsu HTTP",
