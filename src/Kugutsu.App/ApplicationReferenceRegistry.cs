@@ -7,8 +7,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Kugutsu.App;
 
+/// <param name="SharedHost">Kugutsuが起動していない他のウィンドウも持ち得る共有ホスト（Windows Terminal等）。app.exitの対象外。</param>
 internal sealed record ApplicationReference(string ApplicationId, string LaunchTargetId,
-    int ProcessId, long ProcessStartedAt, string ExecutablePath);
+    int ProcessId, long ProcessStartedAt, string ExecutablePath, bool SharedHost = false);
 
 /// <summary>起動したプロセスのハンドルを保持し、PID再利用や他の既存プロセスへの流用を拒否する。</summary>
 internal sealed class ApplicationReferenceRegistry : IDisposable
@@ -119,7 +120,8 @@ internal sealed class ApplicationReferenceRegistry : IDisposable
     {
         private bool _finished;
 
-        internal ApplicationReference Register(Process process, RegisteredLaunchTarget target, CancellationToken token)
+        internal ApplicationReference Register(Process process, RegisteredLaunchTarget target, CancellationToken token,
+            bool sharedHost = false)
         {
             var started = owner.VerifyProcess(process, target.ExecutablePath);
             lock (owner._gate)
@@ -128,7 +130,7 @@ internal sealed class ApplicationReferenceRegistry : IDisposable
                 token.ThrowIfCancellationRequested();
                 if (_finished) { throw new InvalidOperationException("Application reservation already consumed."); }
                 var reference = new ApplicationReference("a_" + Guid.NewGuid().ToString("N"), target.Id,
-                    process.Id, started, target.ExecutablePath);
+                    process.Id, started, target.ExecutablePath, sharedHost);
                 owner._entries.Add(reference.ApplicationId, new(reference, process));
                 owner._reserved--;
                 _finished = true;

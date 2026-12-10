@@ -15,6 +15,8 @@ internal sealed class ApplicationExitOperation(ApplicationReferenceRegistry appl
     internal async ValueTask<System.Text.Json.JsonElement> ExitAsync(string id, CancellationToken token)
     {
         var reference = applications.Resolve(id, token);
+        // 共有ホストの主ウィンドウは利用者の別ウィンドウであり得るため閉じない。専用の終了操作を使う。
+        if (reference.SharedHost) { throw new WindowReferenceException(ErrorCode.APP_EXIT_UNSUPPORTED); }
         try
         {
             if (applications.HasEnded(reference, token)) { return Completed(); }
