@@ -130,6 +130,8 @@ internal sealed class KeyboardOperations(WindowStateOperations windows)
         // 利用者が押しているキーを解除したり、入力へ混ぜたりしない。
         for (var code = 1; code <= 254; code++)
         {
+            // 日本語キーボードの半角／全角キー（VK_OEM_AUTO／VK_OEM_ENLW）は押下のまま報告され続けるため除外する。
+            if (code is 0xf3 or 0xf4) { continue; }
             if ((GetAsyncKeyState(code) & 0x8000) != 0)
             { throw new WindowReferenceException(ErrorCode.INPUT_STATE_UNSAFE); }
         }

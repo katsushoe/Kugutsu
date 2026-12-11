@@ -44,6 +44,32 @@ internal sealed class ApplicationOperations(LaunchTargetRegistry targets, Applic
         finally { process?.Dispose(); }
     }
 
+    /// <summary>
+    /// 単一起動転送を行うランチャーを起動する。起動したプロセスは管理参照へ登録せず、呼び出し側が破棄する。
+    /// 管理対象は呼び出し側が別途、識別子付きウィンドウ等から特定する。
+    /// </summary>
+    internal async ValueTask<Process> StartLauncherAsync(string targetId, CancellationToken token,
+        Func<RegisteredLaunchTarget, IReadOnlyList<string>> argumentFactory)
+    {
+        try
+        {
+            using var lease = await targets.ResolveAsync(targetId, token);
+            var start = new ProcessStartInfo(NativeSystemPath.ForAccess(lease.Target.ExecutablePath))
+            {
+                UseShellExecute = false, ErrorDialog = false,
+                WorkingDirectory = Path.GetDirectoryName(lease.Target.ExecutablePath)!
+            };
+            foreach (var argument in argumentFactory(lease.Target)) { start.ArgumentList.Add(argument); }
+            token.ThrowIfCancellationRequested();
+            return Process.Start(start) ?? throw new WindowReferenceException(ErrorCode.APP_LAUNCH_FAILED);
+        }
+        catch (Win32Exception exception)
+        { throw new WindowReferenceException(exception.NativeErrorCode == 5 ? ErrorCode.ACCESS_DENIED : ErrorCode.APP_LAUNCH_FAILED); }
+        catch (UnauthorizedAccessException) { throw new WindowReferenceException(ErrorCode.ACCESS_DENIED); }
+        catch (System.Security.SecurityException) { throw new WindowReferenceException(ErrorCode.ACCESS_DENIED); }
+        catch (InvalidOperationException) { throw new WindowReferenceException(ErrorCode.APP_LAUNCH_FAILED); }
+    }
+
     internal static System.Text.Json.JsonElement ToResult(ApplicationReference reference) => ResponseJson.ToElement(new
     {
         applicationId = reference.ApplicationId, launchTargetId = reference.LaunchTargetId,

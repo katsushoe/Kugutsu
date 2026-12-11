@@ -21,7 +21,7 @@ internal sealed class WindowStateOperations(WindowReferenceRegistry registry, Wi
         { await RestoreAsync(windowId, cancellationToken); }
         cancellationToken.ThrowIfCancellationRequested();
         var reference = registry.Resolve(windowId);
-        if (!HasInputFocus(reference) && !SetForegroundWindow(reference.Identity.Handle))
+        if (!HasInputFocus(reference) && !BringToForeground(reference.Identity.Handle))
         {
             registry.Resolve(windowId);
             throw new WindowReferenceException(ErrorCode.FOCUS_FAILED);
@@ -58,12 +58,35 @@ internal sealed class WindowStateOperations(WindowReferenceRegistry registry, Wi
         return reference;
     }
 
+    /// <summary>
+    /// 前面化を要求する。Kugutsuが直近の入力を受けたプロセスでない場合、Windowsは前面化を拒否するため、
+    /// 拒否された時だけ現在の前面スレッドへ入力状態を一時接続して1回再試行し、必ず接続を解除する。
+    /// </summary>
+    private static bool BringToForeground(nint handle)
+    {
+        if (SetForegroundWindow(handle)) { return true; }
+        var foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        var currentThread = GetCurrentThreadId();
+        if (foregroundThread == 0 || foregroundThread == currentThread) { return false; }
+        // AttachThreadInputは両スレッドのメッセージキューを要するため、スレッドプール上でも作成しておく。
+        PeekMessage(out _, 0, 0, 0, 0);
+        if (!AttachThreadInput(currentThread, foregroundThread, true)) { return false; }
+        try
+        {
+            BringWindowToTop(handle);
+            return SetForegroundWindow(handle);
+        }
+        finally { AttachThreadInput(currentThread, foregroundThread, false); }
+    }
+
     private static bool HasInputFocus(WindowReference reference)
     {
         var handle = reference.Identity.Handle;
         if (GetForegroundWindow() != handle || !IsWindowEnabled(handle)) { return false; }
         var info = new GuiThreadInfo { Size = (uint)Marshal.SizeOf<GuiThreadInfo>() };
-        if (!GetGUIThreadInfo(reference.Identity.ThreadId, ref info))
+        // コンソールウィンドウはGetWindowThreadProcessIdが接続中シェルのスレッドを返し、そのスレッドの
+        // GUI情報は空になる。前面ウィンドウ一致を確認した後なので、前面スレッド（0）の情報で判定する。
+        if (!GetGUIThreadInfo(0, ref info))
         {
             if (Marshal.GetLastWin32Error() == 5)
             { throw new WindowReferenceException(ErrorCode.ACCESS_DENIED); }
@@ -185,6 +208,28 @@ internal sealed class WindowStateOperations(WindowReferenceRegistry registry, Wi
     private static extern bool IsWindowEnabled(nint handle);
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern uint GetWindowThreadProcessId(nint handle, out uint processId);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachThreadInput(uint attachThread, uint attachToThread, [MarshalAs(UnmanagedType.Bool)] bool attach);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool BringWindowToTop(nint handle);
+    [DllImport("user32.dll", EntryPoint = "PeekMessageW", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PeekMessage(out NativeMessage message, nint handle, uint filterMin, uint filterMax, uint remove);
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern uint GetCurrentThreadId();
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeMessage
+    {
+        public nint Handle;
+        public uint Message;
+        public nuint WParam;
+        public nint LParam;
+        public uint Time;
+        public int PointX, PointY;
+    }
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

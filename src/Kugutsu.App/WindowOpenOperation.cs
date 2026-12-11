@@ -41,6 +41,15 @@ internal sealed class WindowOpenOperation(ApplicationOperations app, Application
             }
     }
 
+    /// <summary>識別済みの管理アプリのウィンドウを通常表示にし、同じ世代であることを再確認する。</summary>
+    internal async ValueTask<WindowInfo> PrepareAsync(string windowId, ApplicationReference application, CancellationToken token)
+    {
+        VerifyWindow(windowId, application, token);
+        var info = await states.RestoreAsync(windowId, token);
+        VerifyWindow(info.WindowId, application, token);
+        return info;
+    }
+
     private void VerifyApplication(ApplicationReference application, CancellationToken token)
     {
         try
