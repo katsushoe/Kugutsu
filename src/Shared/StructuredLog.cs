@@ -239,7 +239,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
                 var bytes = Encoding.UTF8.GetByteCount(line) + 1L;
                 if (_writer.BaseStream.Length > policy.FileBytes - bytes
                     || _fileDay != DateOnly.FromDateTime(DateTime.UtcNow)) { Rotate(); }
-                policy.Prune(bytes);
+                policy.Reserve(bytes);
                 _writer!.WriteLine(line);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
