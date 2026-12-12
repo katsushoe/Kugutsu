@@ -6,7 +6,7 @@ Kugutsuは、ローカルWindows PCのウィンドウ、コントロール、ブ
 
 ## はじめに
 
-1. [Kugutsu 1.0.3.3](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.3.3)から `Kugutsu.Setup.zip` と `SHA256SUMS.txt` を取得します。ZIPのSHA-256を照合し、展開して `Kugutsu.Setup.exe` を実行します。
+1. [Kugutsu 1.0.3.4](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.3.4)から `Kugutsu.Setup.zip` と `SHA256SUMS.txt` を取得します。ZIPのSHA-256を照合し、展開して `Kugutsu.Setup.exe` を実行します。
 2. `E:\Kugutsu\bin\Kugutsu.exe` を起動するか、サインアウト後に再ログオンして自動起動します。本体はタスクトレイに常駐し、メニューから操作バッファのウィンドウを開けます。
 3. MCPクライアントに次のstdioサーバを登録します。設定形式はクライアントに合わせてください。
 
@@ -29,7 +29,7 @@ Kugutsuは、ローカルWindows PCのウィンドウ、コントロール、ブ
 
 対応環境はWindows 10/11、x86版.NET 10ランタイムです。推奨のSetup EXEは、不足しているx86版.NET 10 Desktop RuntimeとASP.NET Core Runtimeを導入してからMSIを実行します。利用PCに.NET SDKは不要です。Setupの既定インストール先は `E:\Kugutsu` です。
 
-[リリース](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.3.3)では `Kugutsu.msi`、`Kugutsu.Setup.zip`、`SHA256SUMS.txt` を配布しています。1.0.3.3は未署名のため、Windowsで発行元不明やSmartScreenの警告が表示される場合があります。取得ファイルのハッシュを `SHA256SUMS.txt` と照合してください。
+[リリース](https://github.com/katsushoe/Kugutsu/releases/tag/v1.0.3.4)では `Kugutsu.msi`、`Kugutsu.Setup.zip`、`SHA256SUMS.txt` を配布しています。1.0.3.4は未署名のため、Windowsで発行元不明やSmartScreenの警告が表示される場合があります。取得ファイルのハッシュを `SHA256SUMS.txt` と照合してください。
 
 ```powershell
 Get-FileHash .\Kugutsu.Setup.zip -Algorithm SHA256
