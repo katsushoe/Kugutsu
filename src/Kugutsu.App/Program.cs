@@ -46,7 +46,13 @@ internal static class Program
             }
             catch (Exception) { return 1; }
         }
-        if (args.Length != 0) { return 2; }        using var logProvider = new StructuredLogProvider(LogComponent.App,
+        if (args.Length == 1 && args[0] == "--shutdown")
+        {
+            try { return ShutdownRequest.Run(); }
+            catch (Exception) { return 1; }
+        }
+        if (args.Length != 0) { return 2; }
+        using var logProvider = new StructuredLogProvider(LogComponent.App,
             static line => System.Diagnostics.Trace.WriteLine(line), static () => Environment.Exit(1));
         using var loggerFactory = LoggerFactory.Create(builder =>
             builder.SetMinimumLevel(LogLevel.Trace).AddProvider(logProvider));
@@ -75,15 +81,26 @@ internal static class Program
                 logger.WriteEvent(LogLevel.Error, LogEvent.Shutdown, LogOutcome.Failed);
                 return 1;
             }
-            using var credential = CredentialLoader.Load();
-            await using (var host = HttpHost.Create(settings, paths, logProvider, credential))
+            // --shutdownからの終了要求を、ホスト停止と同じ通常終了経路へ渡す。
+            using var shutdownListener = ShutdownRequest.CreateListener();
+            using var shutdownRequested = new CancellationTokenSource();
+            var shutdownWait = ThreadPool.RegisterWaitForSingleObject(shutdownListener,
+                static (state, _) => ((CancellationTokenSource)state!).Cancel(), shutdownRequested, Timeout.Infinite, true);
+            try
             {
-                await HttpHost.StartAsync(host);
-                logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
-                await RunTrayMessageLoopAsync(logger, host.Services.GetRequiredService<OperationRequestQueue>(),
-                    host.Lifetime.ApplicationStopping);
-                await HttpHost.StopAsync(host);
+                using var credential = CredentialLoader.Load();
+                await using (var host = HttpHost.Create(settings, paths, logProvider, credential))
+                {
+                    await HttpHost.StartAsync(host);
+                    logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
+                    using var stopping = CancellationTokenSource.CreateLinkedTokenSource(
+                        host.Lifetime.ApplicationStopping, shutdownRequested.Token);
+                    await RunTrayMessageLoopAsync(logger, host.Services.GetRequiredService<OperationRequestQueue>(),
+                        stopping.Token);
+                    await HttpHost.StopAsync(host);
+                }
             }
+            finally { shutdownWait.Unregister(null); }
             logger.WriteEvent(LogLevel.Information, LogEvent.Shutdown, LogOutcome.Succeeded);
             return 0;
         }

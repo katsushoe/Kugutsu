@@ -9,8 +9,15 @@ internal sealed class LogRetention
     private static readonly Regex ManagedName = new(
         @"^kugutsu(?:-proxy|-console-probe)?-\d{8}T\d{9}-[a-f0-9]{32}\.jsonl$",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    /// <summary>Longest wait for the directory-wide lease. Heavy CPU load can delay other writers for several seconds.</summary>
+    internal static readonly TimeSpan LeaseTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>Longest interval between full directory scans while the known total stays one file below the limit.</summary>
+    internal static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(10);
     private readonly TimeSpan _retention;
     private readonly long _totalBytes;
+    private long _knownTotal;
+    private long _writtenSinceScan;
+    private long _lastScan;
 
     /// <summary>Creates an immutable policy from validated logging settings.</summary>
     public LogRetention(string directory, KugutsuOptions settings)
@@ -32,7 +39,7 @@ internal sealed class LogRetention
     /// <summary>Gets the per-file UTF-8 byte limit.</summary>
     public long FileBytes { get; }
 
-    /// <summary>Acquires the directory-wide file lease, waiting at most five seconds.</summary>
+    /// <summary>Acquires the directory-wide file lease, waiting at most <see cref="LeaseTimeout"/>.</summary>
     public IDisposable Acquire()
     {
         var leasePath = Path.Combine(DirectoryPath, ".kugutsu-logs.lock");
@@ -49,13 +56,32 @@ internal sealed class LogRetention
             }
             catch (IOException exception) when (IsSharingViolation(exception))
             {
-                if (Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds(5))
+                if (Stopwatch.GetElapsedTime(started) >= LeaseTimeout)
                 {
                     throw new IOException("The log directory lease timed out.");
                 }
                 Thread.Sleep(25);
             }
         }
+    }
+
+    /// <summary>
+    /// Reserves bytes for the next record. Scans the directory only when the last scan is older than
+    /// <see cref="ScanInterval"/> or the known total plus this writer's records since then would come within
+    /// one file of the total limit, so each record does not enumerate every log while holding the lease.
+    /// </summary>
+    /// <remarks>The caller must hold the directory lease through the subsequent write.</remarks>
+    public void Reserve(long requiredBytes)
+    {
+        if (_lastScan != 0 && requiredBytes >= 0 && requiredBytes <= FileBytes
+            && Stopwatch.GetElapsedTime(_lastScan) < ScanInterval
+            && _knownTotal + _writtenSinceScan + requiredBytes <= _totalBytes - FileBytes)
+        {
+            _writtenSinceScan += requiredBytes;
+            return;
+        }
+        Prune(requiredBytes);
+        _writtenSinceScan = requiredBytes;
     }
 
     /// <summary>Deletes expired and oldest closed logs while reserving bytes for the next record.</summary>
@@ -88,6 +114,9 @@ internal sealed class LogRetention
         {
             throw new IOException("Active log files prevent enforcing the total log limit.");
         }
+        _knownTotal = total;
+        _writtenSinceScan = 0;
+        _lastScan = Stopwatch.GetTimestamp();
     }
 
     private List<FileInfo> GetFiles()

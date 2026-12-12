@@ -16,6 +16,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly ToolStripMenuItem _forceUnlock;
     private readonly ToolStripMenuItem _exit;
     private readonly CancellationTokenRegistration _hostStoppingRegistration;
+    /// <summary>
+    /// UIスレッドの同期コンテキスト。操作バッファのウィンドウはRestart Managerやログオフで閉じられることがあるため、
+    /// 終了要求の受け渡しにはウィンドウではなくこちらを使う。
+    /// </summary>
+    private readonly SynchronizationContext _ui;
     private volatile bool _disposed;
     private bool _exitRequested;
 
@@ -72,13 +77,21 @@ internal sealed class TrayApplicationContext : ApplicationContext
         RefreshLockStatus();
         _statusTimer.Start();
         _ = _bufferForm.Handle;
+        _ui = SynchronizationContext.Current
+            ?? throw new InvalidOperationException("The tray must be created on the UI thread.");
+        // Restart Manager（MSIの修復・更新）やログオフはUserClosing以外の理由でウィンドウを閉じる。
+        // そのまま放置すると、後の終了要求がトレイアイコンを残したまま失敗するため、通常終了へ進める。
+        _bufferForm.FormClosed += async (_, _) => await ExitApplicationAsync();
         _hostStoppingRegistration = hostStopping.Register(() =>
         {
             if (_disposed) { return; }
             _queue.ShutdownAsync();
-            _bufferForm.BeginInvoke(new Action(async () => await ExitApplicationAsync()));
+            try { _ui.Post(static state => ((TrayApplicationContext)state!).BeginExit(), this); }
+            catch (InvalidOperationException) { /* UIメッセージループが既に終了している。 */ }
         });
     }
+
+    private async void BeginExit() => await ExitApplicationAsync();
 
     private void RefreshLockStatus()
     {
@@ -140,8 +153,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         await shutdown;
         if (_disposed) { return; }
         _notifyIcon.Visible = false;
-        _bufferForm.AllowClose();
-        _bufferForm.Close();
+        if (!_bufferForm.IsDisposed)
+        {
+            _bufferForm.AllowClose();
+            _bufferForm.Close();
+        }
         ExitThread();
     }
 

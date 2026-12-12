@@ -10,8 +10,11 @@ namespace Kugutsu.App;
 
 internal sealed class ConsoleAssociationProbe(ManagedProcessTree tree, ILogger<ConsoleAssociationProbe> logger)
 {
-    /// <summary>補助プロセスの起動・ログ準備・設定読込みを含む期限。起動だけで約1秒かかるため余裕を持たせる。</summary>
-    internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
+    /// <summary>
+    /// 補助プロセスの起動・ログ準備・設定読込みを含む期限。単独起動で約1秒だが、CPU使用率100%の状態で
+    /// 10秒を超えたため（2026-12-11）余裕を持たせる。
+    /// </summary>
+    internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(20);
 
     /// <summary>専用コンソールの照合で失敗した段階と所要時間だけを記録する。例外の文言は保存しない。</summary>
     internal void ReportFailure(LogFailureStage stage, long elapsedMilliseconds, LogError error = LogError.OperationFailed,
