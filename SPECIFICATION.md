@@ -27,7 +27,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - フレームワーク依存型で配布します。WiX Toolset製の `Kugutsu.msi` と、前提ランタイムを導入するBurnブートストラッパー `Kugutsu.Setup.exe` を作成します。
 - セットアップは x86版 .NET Desktop Runtime 10 と ASP.NET Core Runtime 10 を検出し、不足分をMicrosoft公式配布物から自動導入します。x64版のみの導入は要件充足とみなしません。SDKは不要です。
 - ランタイムは公式リリースメタデータにあるSHA-512とMicrosoft Authenticode署名をビルド時に検証して同梱します。セットアップはx86 .NET 10 Desktop／ASP.NET Core Runtimeを検出し、不足分を先に導入します。いずれかの失敗時はMSIを実行せず、共有ランタイムはアンインストール時に削除しません。MSI単体起動時も必要ランタイムがなければローンチ条件で停止します。
-- 更新はMajorUpgradeで旧バージョンを置換します。`config/appsettings.json`とCredential Managerの資格情報は修復・更新・アンインストール後も保持し、MSI管理の製品ファイルとログオンRun登録はアンインストールで除去します。セットアップ生成の検出ファイル・WebDriver・一時ダウンロードは旧製品アンインストール時に消し、更新後のセットアップで再生成します。ログは未管理ファイルとして残し、x86 .NET共有ランタイムは削除しません。
+- 更新はMajorUpgradeで旧バージョンを置換します。`config/appsettings.json`とCredential Managerの資格情報は修復・更新・アンインストール後も保持し、MSI管理の製品ファイルとログオンRun登録はアンインストールで除去します。セットアップ生成の検出ファイル・WebDriver・一時ダウンロードは旧製品アンインストール時に消し、更新後のセットアップで再生成します。旧版の削除はInstallInitialize直後に行い、新版の導入が失敗した場合はロールバックで旧版の製品ファイルと登録を戻します（削除済みの生成物は戻らず、再インストールで再生成します）。ログは未管理ファイルとして残し、x86 .NET共有ランタイムは削除しません。
 - 既定の `E:\Kugutsu` が利用できない場合はインストール先を選択できるようにします。通常実行はログオンユーザー権限、インストール時のみ必要に応じて昇格します。
 
 ## 3. 対象環境
@@ -708,7 +708,7 @@ otepad.exe）のAPP_INSTANCE_UNRESOLVEDを確認（引き継がれたメモ帳�
 
 - P16-05 launch_target_detection：起動対象検出: MSIの遅延カスタムアクションから--detect-launch-targetsを実行し、App Paths／既知配置に存在する起動ファイルのみを検出設定ファイルへ記録します。設定ロードは明示的なappsettings.jsonを優先し、未検出対象を許可しません。2026-11-29の再インストールで、detected-launch-targets.jsonにAllowedLaunchTargets、Terminal・PowerShellの起動対象ID、Firefox・Chrome・Edgeの起動対象とドライバーパスが生成されることを確認。2026-12-06に、Firefoxが無いWindows 11 24H2の検証VM（Kugutsu-Acceptance-20261205）へ1.0.3.0をC:\Kugutsuへ導入し（runtime・MSIとも終了コード0）、Firefoxが起動対象・BrowserLaunchTargets・BrowserDriverPaths・ドライバーマニフェストのいずれにも記録されず、browser.launch firefoxがBROWSER_NOT_INSTALLEDで拒否されることを確認。x86プロセスではWOW64のファイルシステムリダイレクトでSystem32\conhost.exeが見えず、Console Hostが両環境で未検出（ConsoleHostLaunchTargetId=null）となり、powershell.launchがCONSOLE_HOST_NOT_FOUNDになる不具合があった。2026-12-06に、存在確認・読取り・起動時だけSysnativeへ読み替えるよう修正し、開発機のビルドで--detect-launch-targetsがconsolehost（C:\WINDOWS\System32\conhost.exe）を記録することを確認。同日、開発機で開発版を起動してpowershell.launchを実行し、CONSOLE_HOST_NOT_FOUNDと起動対象照合の拒否は解消して64ビットのconhost.exeとpowershell.exeが起動することを確認。ウィンドウ特定でTIMEOUTになる別の不具合は2026-12-07にP10-09の順序変更で修正。VMでの再確認は未実施。
 
-- P16-06 webdriver_distribution：WebDriver配布: Setupは検出／手動設定されたFirefox・Chrome・Edgeだけを対象にし、Chrome for Testingのbuild別JSON、Microsoft Edge WebDriverのbuild別配布、geckodriver 0.36.0をHTTPS取得します。win32/win64の単一exeだけを抽出し、Edge／Firefoxは期待発行者のAuthenticode署名を検証します。未署名ChromeDriverは公式HTTPS配布元・Chrome buildメタデータ・実行ファイル4部FileVersionの完全一致を要求し、方式とSHA-256をマニフェストへ記録します。Googleの公式署名・チェックサム不在とローカルSHA-256の限界をADR 0011へ記録します。
+- P16-06 webdriver_distribution：WebDriver配布: Setupは検出／手動設定されたFirefox・Chrome・Edgeだけを対象にし、Chrome for Testingのbuild別JSON、Microsoft Edge WebDriverのbuild別配布、geckodriver 0.36.0をHTTPS取得します。win32/win64の単一exeだけを抽出し、Edge／Firefoxは期待発行者のAuthenticode署名を検証します。未署名ChromeDriverは公式HTTPS配布元・Chrome buildメタデータ・実行ファイル4部FileVersionの完全一致を要求し、方式とSHA-256をマニフェストへ記録します。Googleの公式署名・チェックサム不在とローカルSHA-256の限界をADR 0011へ記録します。各取得はヘッダー受信と本文読み込みを合わせて3分、スクリプト全体は8分で打ち切ります。導入はネットワークに依存するため、失敗してもインストールは失敗させず（カスタムアクションは結果を無視）、経過・出力・終了コードを`logs/webdriver-setup.log`へ上書きで残します。ドライバーがないブラウザは起動時にエラーとなり、再インストール（修復）で再取得します。
 
 - P16-07 ocr_model_distribution：OCRモデル配布: MSI作成時にTesseractLocalOcr.csの固定モデル／ネイティブDLL名とSHA-256を正本として照合し、eng/jpn traineddata、x86 native DLL 2件、tessdata_fastライセンスをinstallation.jsonへ記録します。配布元データ・版・ハッシュ・ライセンスのいずれかが欠落または不一致ならMSI作成を失敗させます。実行時の既存SHA-256再検証を保持します。
 
