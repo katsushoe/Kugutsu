@@ -3,6 +3,8 @@ param([Parameter(Mandatory)][string]$InstallationRoot)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+# 出力はKugutsu.exeが取り込んでlogs/webdriver-setup.logへ残すため、文字化けしないUTF-8で書く。
+try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
 $root = [IO.Path]::GetFullPath($InstallationRoot)
 $config = Join-Path $root 'config\detected-launch-targets.json'
 $driversRoot = Join-Path $root 'bin\drivers'
@@ -14,9 +16,22 @@ Add-Type -AssemblyName System.IO.Compression
 $handler = [Net.Http.HttpClientHandler]::new()
 $client = [Net.Http.HttpClient]::new($handler)
 $client.Timeout = [TimeSpan]::FromMinutes(3)
+# HttpClient.Timeoutはヘッダー受信までしか効かないため、本文の読み込みにも同じ期限を設ける。
+$downloadTimeout = [TimeSpan]::FromMinutes(3)
 $allowedHosts = @('googlechromelabs.github.io','storage.googleapis.com','github.com','release-assets.githubusercontent.com','msedgedriver.azureedge.net','msedgedriver.microsoft.com')
 
+function Write-Step([string]$message) {
+    Write-Host $message
+}
+
+function Wait-Download($task, [datetime]$deadline) {
+    $remaining = $deadline - [DateTime]::UtcNow
+    if ($remaining -le [TimeSpan]::Zero -or -not $task.Wait($remaining)) { throw 'Official WebDriver download timed out.' }
+    return $task.Result
+}
+
 function Get-OfficialResponse([string]$uri, [int64]$limit) {
+    Write-Step ('GET ' + $uri)
     $response = $client.GetAsync($uri, [Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
     if (-not $response.IsSuccessStatusCode -or $response.RequestMessage.RequestUri.Scheme -ne 'https' -or
         $response.RequestMessage.RequestUri.Host -notin $allowedHosts) { $response.Dispose(); throw ('Official WebDriver response URI or status is invalid: status=' + $response.StatusCode + '; scheme=' + $response.RequestMessage.RequestUri.Scheme + '; host=' + $response.RequestMessage.RequestUri.Host) }
@@ -32,29 +47,33 @@ function Get-Sha256([string]$path) {
 }
 
 function Get-Json([string]$uri) {
+    $deadline = [DateTime]::UtcNow + $downloadTimeout
     $response = Get-OfficialResponse $uri 20000000
-    try { return (ConvertFrom-Json ($response.Content.ReadAsStringAsync().GetAwaiter().GetResult())) }
+    try { return (ConvertFrom-Json (Wait-Download $response.Content.ReadAsStringAsync() $deadline)) }
     finally { $response.Dispose() }
 }
 
 function Save-OfficialDriver([string]$browser, [string]$version, [string]$driverVersion, [string]$uri, [string]$entryName, [string]$destination) {
     $archive = Join-Path $workRoot ($browser + '.zip')
+    $deadline = [DateTime]::UtcNow + $downloadTimeout
     $response = Get-OfficialResponse $uri 150000000
     try {
-        $sourceStream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+        $sourceStream = Wait-Download $response.Content.ReadAsStreamAsync() $deadline
         $output = [IO.File]::Open($archive, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try {
-            $buffer = [byte[]]::new(65536)
-            $total = [int64]0
-            while (($count = $sourceStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                $total += $count
-                if ($total -gt 150000000) { throw 'WebDriver archive exceeds its size limit.' }
-                $output.Write($buffer, 0, $count)
+            # PowerShellで小さな読み込みを繰り返すと遅いため、コピーは.NETに任せて期限とサイズ上限を監視する。
+            $copy = $sourceStream.CopyToAsync($output, 81920)
+            while (-not $copy.Wait(500)) {
+                if ($output.Length -gt 150000000) { throw 'WebDriver archive exceeds its size limit.' }
+                if ([DateTime]::UtcNow -ge $deadline) { throw 'Official WebDriver download timed out.' }
             }
+            $null = $copy.GetAwaiter().GetResult()
+            if ($output.Length -gt 150000000) { throw 'WebDriver archive exceeds its size limit.' }
         }
         finally { $sourceStream.Dispose(); $output.Dispose() }
     }
     finally { $response.Dispose() }
+    Write-Step ($browser + ' driver downloaded')
     $archiveInfo = Get-Item -LiteralPath $archive
     if ($archiveInfo.Length -lt 1 -or $archiveInfo.Length -gt 150000000) { throw 'WebDriver archive size is invalid.' }
     $archiveStream = [IO.File]::OpenRead($archive)
@@ -69,6 +88,7 @@ function Save-OfficialDriver([string]$browser, [string]$version, [string]$driver
     }
     finally { $zip.Dispose(); $archiveStream.Dispose(); Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue }
     $signature = Get-AuthenticodeSignature -LiteralPath $destination
+    Write-Step ($browser + ' driver signature ' + $signature.Status)
     $publisher = @{chrome='Google LLC';edge='Microsoft Corporation';firefox='Mozilla Corporation'}[$browser]
     $signatureValidation = 'authenticode'
     $signerThumbprint = $null
@@ -109,6 +129,7 @@ try {
         if (-not $id) { continue }
         $target = $launchTargets | Where-Object { $_.Id -eq $id } | Select-Object -First 1
         if (-not $target -or -not (Test-Path -LiteralPath $target.ExecutablePath -PathType Leaf)) { continue }
+        Write-Step ($browser + ' browser found')
         $browserVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($target.ExecutablePath).FileVersion
         $version = [version]($browserVersion -replace '[^0-9.].*$','')
         $destinationDirectory = Join-Path $driversRoot $browser
@@ -130,7 +151,7 @@ try {
                 $edgeArch = if ($platform -eq 'win64') { 'win64' } else { 'win32' }
                 $build = "$($version.Major).$($version.Minor).$($version.Build)"
                 $latest = Get-OfficialResponse "https://msedgedriver.microsoft.com/LATEST_RELEASE_$($version.Major)_WINDOWS" 100
-                try { $driverVersion = $latest.Content.ReadAsStringAsync().GetAwaiter().GetResult().Trim() }
+                try { $driverVersion = (Wait-Download $latest.Content.ReadAsStringAsync() ([DateTime]::UtcNow + $downloadTimeout)).Trim() }
                 finally { $latest.Dispose() }
                 if ($driverVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $driverVersion -notlike "$build.*") { throw 'Official Edge WebDriver does not match the installed browser build.' }
                 $uri = "https://msedgedriver.microsoft.com/$driverVersion/edgedriver_$edgeArch.zip"
@@ -146,6 +167,7 @@ try {
                 $record.driverVersion = $driverVersion
             }
         }
+        Write-Step ($browser + ' driver installed')
         $browserPaths[$browser] = $destination
         $records.Add($record)
     }
