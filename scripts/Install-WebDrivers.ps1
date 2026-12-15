@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # 出力はKugutsu.exeが取り込んでlogs/webdriver-setup.logへ残すため、文字化けしないUTF-8で書く。
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+# 起動からここまでの時間は、Kugutsu.exeの記録する開始時刻との差で分かる。
+Write-Host 'script started'
 $root = [IO.Path]::GetFullPath($InstallationRoot)
 $config = Join-Path $root 'config\detected-launch-targets.json'
 $driversRoot = Join-Path $root 'bin\drivers'
@@ -16,6 +18,7 @@ Add-Type -AssemblyName System.IO.Compression
 $handler = [Net.Http.HttpClientHandler]::new()
 $client = [Net.Http.HttpClient]::new($handler)
 $client.Timeout = [TimeSpan]::FromMinutes(3)
+Write-Host 'http client ready'
 # HttpClient.Timeoutはヘッダー受信までしか効かないため、本文の読み込みにも同じ期限を設ける。
 $downloadTimeout = [TimeSpan]::FromMinutes(3)
 $allowedHosts = @('googlechromelabs.github.io','storage.googleapis.com','github.com','release-assets.githubusercontent.com','msedgedriver.azureedge.net','msedgedriver.microsoft.com')
@@ -122,6 +125,7 @@ foreach ($name in $appSettings.Kugutsu.BrowserLaunchTargets.PSObject.Properties.
 $browserPaths = @{}
 $records = [Collections.Generic.List[object]]::new()
 $platform = if ([Environment]::Is64BitOperatingSystem) { 'win64' } else { 'win32' }
+Write-Step 'settings loaded'
 New-Item -ItemType Directory -Path $driversRoot,$workRoot -Force | Out-Null
 try {
     foreach ($browser in @('chrome','edge','firefox')) {
