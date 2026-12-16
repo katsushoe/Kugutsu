@@ -13,7 +13,7 @@ Requiring Authenticode for all three drivers therefore prevents supported Chrome
 
 - Keep HTTPS-only downloading and the existing final-response host allowlist.
 - Require EdgeDriver and geckodriver to have a valid Authenticode signature from Microsoft Corporation and Mozilla Corporation respectively.
-- For ChromeDriver only, accept `NotSigned` when the official Chrome for Testing metadata selects the download for the installed Chrome major/minor/build and the extracted executable full four-part FileVersion exactly equals the metadata driver version.
+- For ChromeDriver only, accept `NotSigned` when the official Chrome for Testing metadata selects the driver version for the installed Chrome major/minor/build and the extracted executable full four-part FileVersion exactly equals the metadata driver version. Setup reads the version-only `latest-patch-versions-per-build.json` and builds the download URL with the official fixed pattern `https://storage.googleapis.com/chrome-for-testing-public/<version>/<platform>/chromedriver-<platform>.zip`, because the variant with download URLs exceeds 4 MB and parsing it in Windows PowerShell 5.1 took tens of seconds on the acceptance VM (2026-12-16).
 - Reject other Chrome signature states and every mismatch. Do not extend the exception to other browser drivers.
 - Record the selected official URL, browser and driver versions, architecture, file size, locally computed SHA-256, `signatureValidation`, and signer thumbprint (null for the unsigned ChromeDriver) in `drivers-manifest.json`.
 
