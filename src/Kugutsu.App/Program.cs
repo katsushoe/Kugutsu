@@ -9,6 +9,7 @@ namespace Kugutsu.App;
 internal static class Program
 {
     private static int _failureReported;
+    private static int _startupCompleted;
 
     [STAThread]
     private static async Task<int> Main(string[] args)
@@ -93,6 +94,7 @@ internal static class Program
                 {
                     await HttpHost.StartAsync(host);
                     logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
+                    Volatile.Write(ref _startupCompleted, 1);
                     using var stopping = CancellationTokenSource.CreateLinkedTokenSource(
                         host.Lifetime.ApplicationStopping, shutdownRequested.Token);
                     await RunTrayMessageLoopAsync(logger, host.Services.GetRequiredService<OperationRequestQueue>(),
@@ -169,6 +171,13 @@ internal static class Program
         logger.WriteEvent(LogLevel.Critical, LogEvent.UnhandledFailure, LogOutcome.Failed,
             error: LogError.UnexpectedFailure);
         logger.WriteEvent(LogLevel.Critical, LogEvent.Shutdown, LogOutcome.Failed);
+        // 起動完了後の失敗では、MessageBoxの表示中もプロセスと単一起動の占有が残り、
+        // 次の起動や--shutdownの待機が利用者の操作まで止まるため、表示せずに終了する。
+        if (Volatile.Read(ref _startupCompleted) != 0)
+        {
+            Environment.Exit(1);
+            return;
+        }
         MessageBox.Show(
             "Kugutsuの初期化に失敗しました。アプリケーションを終了します。",
             "Kugutsu",
