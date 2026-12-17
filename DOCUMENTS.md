@@ -2,7 +2,7 @@
 
 English | [日本語](DOCUMENTS.ja.md)
 
-This page is the public entry point for maintained Kugutsu documentation. The Japanese index is [DOCUMENTS.ja.md](DOCUMENTS.ja.md). Progress and task-tracking documents are not maintained.
+This page is the public entry point for maintained Kugutsu documentation. The Japanese index is [DOCUMENTS.ja.md](DOCUMENTS.ja.md).
 
 ## Start here
 
