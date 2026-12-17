@@ -5,6 +5,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # 出力はKugutsu.exeが取り込んでlogs/webdriver-setup.logへ残すため、文字化けしないUTF-8で書く。
 try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch { }
+# 起動からここまでの時間は、Kugutsu.exeの記録する開始時刻との差で分かる。
+Write-Host 'script started'
 $root = [IO.Path]::GetFullPath($InstallationRoot)
 $config = Join-Path $root 'config\detected-launch-targets.json'
 $driversRoot = Join-Path $root 'bin\drivers'
@@ -16,6 +18,7 @@ Add-Type -AssemblyName System.IO.Compression
 $handler = [Net.Http.HttpClientHandler]::new()
 $client = [Net.Http.HttpClient]::new($handler)
 $client.Timeout = [TimeSpan]::FromMinutes(3)
+Write-Host 'http client ready'
 # HttpClient.Timeoutはヘッダー受信までしか効かないため、本文の読み込みにも同じ期限を設ける。
 $downloadTimeout = [TimeSpan]::FromMinutes(3)
 $allowedHosts = @('googlechromelabs.github.io','storage.googleapis.com','github.com','release-assets.githubusercontent.com','msedgedriver.azureedge.net','msedgedriver.microsoft.com')
@@ -87,6 +90,8 @@ function Save-OfficialDriver([string]$browser, [string]$version, [string]$driver
         finally { $input.Dispose(); $output.Dispose() }
     }
     finally { $zip.Dispose(); $archiveStream.Dispose(); Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue }
+    # 展開と署名確認のどちらに時間がかかったかを、記録の時刻差で分けるため。
+    Write-Step ($browser + ' driver extracted')
     $signature = Get-AuthenticodeSignature -LiteralPath $destination
     Write-Step ($browser + ' driver signature ' + $signature.Status)
     $publisher = @{chrome='Google LLC';edge='Microsoft Corporation';firefox='Mozilla Corporation'}[$browser]
@@ -122,6 +127,7 @@ foreach ($name in $appSettings.Kugutsu.BrowserLaunchTargets.PSObject.Properties.
 $browserPaths = @{}
 $records = [Collections.Generic.List[object]]::new()
 $platform = if ([Environment]::Is64BitOperatingSystem) { 'win64' } else { 'win32' }
+Write-Step 'settings loaded'
 New-Item -ItemType Directory -Path $driversRoot,$workRoot -Force | Out-Null
 try {
     foreach ($browser in @('chrome','edge','firefox')) {
@@ -138,12 +144,14 @@ try {
         if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Force }
         switch ($browser) {
             'chrome' {
-                $metadata = Get-Json 'https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json'
+                # ダウンロード先を含む版一覧は4MBを超え、Windows PowerShell 5.1では解析に数十秒かかる環境がある。
+                # 版だけの一覧（約130KB）から版を選び、ダウンロード先は公式の固定形式で組み立てる。
+                $metadata = Get-Json 'https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build.json'
                 $build = "$($version.Major).$($version.Minor).$($version.Build)"
                 $release = $metadata.builds.$build
-                $download = $release.downloads.chromedriver | Where-Object { $_.platform -eq $platform } | Select-Object -First 1
-                if (-not $release -or -not $download) { throw "No official ChromeDriver matches Chrome build $build for $platform." }
-                $record = Save-OfficialDriver $browser $version.ToString() $release.version $download.url "chromedriver-$platform/chromedriver.exe" $destination
+                if (-not $release -or $release.version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $release.version -notlike "$build.*") { throw "No official ChromeDriver matches Chrome build $build for $platform." }
+                $uri = "https://storage.googleapis.com/chrome-for-testing-public/$($release.version)/$platform/chromedriver-$platform.zip"
+                $record = Save-OfficialDriver $browser $version.ToString() $release.version $uri "chromedriver-$platform/chromedriver.exe" $destination
                 $record.driverVersion = $release.version
             }
             'edge' {
