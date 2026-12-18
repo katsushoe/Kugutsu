@@ -205,7 +205,8 @@ internal static class HttpHost
             Name = ProductInformation.Name, Version = ProductInformation.Version
         }).WithHttpTransport().WithTools<VersionTools>().WithTools<ExecuteOperationTools>()
             .WithTools<GetRequestTools>().WithTools<CancelRequestTools>().WithTools<LockMcpTools>()
-            .WithTools<WindowTools>().WithTools<SignalTools>();
+            .WithTools<WindowTools>().WithTools<SignalTools>()
+            .WithRequestFilters(filters => filters.AddListToolsFilter(ToolSchemaCompatibility.Filter));
         var app = builder.Build();
         var sessions = app.Services.GetRequiredService<LogicalSessions>();
         var issuancePath = SessionProtocol.IssuanceEndpoint(endpoint).AbsolutePath;
