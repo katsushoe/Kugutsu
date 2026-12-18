@@ -53,11 +53,20 @@ internal sealed class PowerShellLaunchOperation(KugutsuOptions settings, LaunchT
             ShellSessionReference session;
             step = Stopwatch.GetTimestamp();
             try { session = await sessions.RegisterAsync(binding, token); }
-            catch (WindowReferenceException) when (!token.IsCancellationRequested)
+            catch (WindowReferenceException)
             {
                 // 照合の詳細な段階は補助プロセス・Bindingが別行で記録する。この行は登録中だったことを示す。
-                probe.ReportFailure(LogFailureStage.SessionRegistration, ConsoleAssociationProbe.Elapsed(step));
+                if (!token.IsCancellationRequested)
+                { probe.ReportFailure(LogFailureStage.SessionRegistration, ConsoleAssociationProbe.Elapsed(step)); }
                 binding.Dispose();
+                await CloseUnregisteredAsync(window.WindowId);
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // 操作期限・取消で照合が終わらなかった場合も、照合済みのコンソールを管理外のまま残さない。
+                binding.Dispose();
+                await CloseUnregisteredAsync(window.WindowId);
                 throw;
             }
             catch { binding.Dispose(); throw; }
@@ -66,6 +75,22 @@ internal sealed class PowerShellLaunchOperation(KugutsuOptions settings, LaunchT
                 shellProcessStartedAt = DateTime.FromFileTimeUtc(shell.ProcessStartedAt).ToString("O", CultureInfo.InvariantCulture),
                 powerShellKind = flavor == PowerShellFlavor.WindowsPowerShell ? "windows_powershell" : "powershell7", inputVerified = true });
         });
+
+    /// <summary>登録できなかったコンソールの通常終了を待つ上限。</summary>
+    internal static readonly TimeSpan UnregisteredCloseWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 照合済みのウィンドウへ通常の終了要求（WM_CLOSE）を1回だけ送り、セッションとして返せなかったコンソールを
+    /// 管理外のまま画面に残さない。強制終了・再送はせず、閉じられなければ記録だけ残して元の失敗を返す。
+    /// </summary>
+    private async ValueTask CloseUnregisteredAsync(string windowId)
+    {
+        var started = Stopwatch.GetTimestamp();
+        using var timeout = new CancellationTokenSource(UnregisteredCloseWait);
+        try { await states.CloseAsync(windowId, timeout.Token); }
+        catch (Exception error) when (error is WindowReferenceException or OperationCanceledException)
+        { probe.ReportFailure(LogFailureStage.UnregisteredClose, ConsoleAssociationProbe.Elapsed(started)); }
+    }
 
     private async ValueTask<LaunchTargetLease> ResolveShellAsync(string id, CancellationToken token)
     {
