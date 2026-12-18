@@ -62,7 +62,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - URLのパスは静的なMCPルートとし、ASCII英数字、`/`、`-._~`だけを許可します。ルートテンプレート・パーセントエスケープ等は起動設定エラーとします。相手アドレスがloopback以外、Hostが設定URLのホスト・ポートと異なる、Originが存在し設定URLのscheme・host・portと異なる場合はHTTP 403です。Originは省略可能で、複数指定やnull originは拒否します。
 - MaxRequestBytesをHTTP本文の上限にも適用し、起動・停止処理は30秒を上限とします。ポート競合はHttpPortInUse、その他の起動失敗はHttpHostStartFailedの固定ログ診断で終了コード1とします。起動成功は待受開始後に記録します。要求URL・ヘッダー・本文・例外本文をホストの汎用ログから保存しません。
 - 本体は単一インスタンス確認後に待受を開始し、TaskTrayのWinFormsメッセージループをSTAスレッドで実行します。トレイから操作バッファ画面を開けます。MCPツールの利用方法とクライアント接続手順は[利用手順](docs/USAGE.md)を参照してください。
-- tools/listの応答では、各ツールの入力・出力JSON Schemaの入れ子スキーマ位置（properties、items、allOf等）にある真偽値スキーマを同じ意味のオブジェクトへ置き換えます（`true`→`{}`、`false`→`{"not":{}}`）。SDKはJsonElement型の項目を`true`として出力しますが、スキーマをオブジェクトとして検証するMCPクライアントではツール一覧全体の読み込みに失敗するためです。2026-12-18に1.0.3.7と開発版のtools/listを比較し、14ツール中の真偽値スキーマ16か所（register_signalの入力condition、各ツールの出力data）が0か所になり、置き換え以外のスキーマが同一であることを確認した。
+- tools/listの応答では、各ツールの入力・出力JSON Schemaの入れ子スキーマ位置（properties、items、allOf等）にある真偽値スキーマを同じ意味のオブジェクトへ置き換えます（`true`→`{}`、`false`→`{"not":{}}`）。SDKはJsonElement型の項目を`true`として出力しますが、スキーマをオブジェクトとして検証するMCPクライアントではツール一覧全体の読み込みに失敗するためです（1.0.3.7ではClaude Codeが`Invalid input (at tools.0.outputSchema.properties.data)`等16件で一覧を拒否し、ツールを使えなかった）。2026-12-18に1.0.3.7と開発版のtools/listを比較し、14ツール中の真偽値スキーマ16か所（register_signalの入力condition、各ツールの出力data）が0か所になり、置き換え以外のスキーマが同一であることを確認した。
 - MCPツール`execute_operation`はハイフン付き標準UUID文字列`requestId`と単一の`operation`（`name`、`args`）を受け取ります。未登録操作・引数不正・UUID不正は`INVALID_ARGUMENT`、待機容量超過は`QUEUE_FULL`で受付前に返します。受付成功は`queued`を返し、完了を意味しません。要求IDの重複照合と実行結果照会は後続項目です。
 - MCPツール`get_request`はハイフン付き標準UUID文字列の要求IDを受け取り、認証済み論理所有者と一致する要求の状態・時刻・操作別結果を共通応答形式で返します。未存在と他所有者の要求はともに`REQUEST_NOT_FOUND`とし、存在を推測できる情報を返しません。
 - HTTP認証は全メソッド・全要求で境界検証の後、MCPハンドラーより前に行います。Authorizationは1値だけを許可し、認証方式Bearerは大文字小文字を区別しません。方式とトークンの間は1個以上のASCII空白とし、トークンは大文字小文字を区別して起動時の資格情報と完全一致を求めます。タブ区切り、トークン内・末尾の空白、連結・重複ヘッダー、1280文字超、非ASCII文字を拒否します。HTTPパーサーが除去するヘッダー外側の空白は判定対象外です。クエリ・本文・Cookieから認証情報を取得しません。
@@ -180,7 +180,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - MCPツール一覧は次のとおりです。全ツールは認証済み要求のみを受理し、共通応答形式は本節の後半に定めます。
 - P02-04では`get_version`だけを公開します。引数なしで即時応答し、操作バッファ・要求ID・MCPロックを必要としません。認証・Host／Origin検証はHTTPホストの全要求向け処理を適用します。
-- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.7です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
+- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.8です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
 - SDKのCallToolResultへ共通応答を変換し、structuredContentとcontent内のJSONテキストを一致させます。isErrorはfalseです。版情報を設定ファイルから上書きせず、ツール呼出しでディスク・資格情報の再読込みやウィンドウ操作を行いません。
 
 | MCPツール | 用途 | 主な入力 | 返却内容・動作 |
