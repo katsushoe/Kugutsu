@@ -2,7 +2,7 @@
 
  [English](DOCUMENTS.md) | 日本語
 
-このページはKugutsuの公開文書への入口です。英語版は[DOCUMENTS.md](DOCUMENTS.md)です。進捗管理・タスク追跡文書は作成・管理しません。
+このページはKugutsuの公開文書への入口です。英語版は[DOCUMENTS.md](DOCUMENTS.md)です。
 
 ## はじめに
 
