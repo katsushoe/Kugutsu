@@ -19,6 +19,8 @@ internal sealed class ProxyException(LogError reason) : Exception("MCP relay fai
 internal static class ProxyRelay
 {
     private const int MaxConcurrentSends = 16;
+    /// <summary>停止時のエラー応答と標準入力の破棄を待つ上限（秒）。</summary>
+    private const int StopReplySeconds = 2;
 
     /// <summary>Runs until stdin closes, cancellation is requested, or recovery cannot continue.</summary>
     public static async Task RunAsync(KugutsuOptions settings, BearerCredential credential,
@@ -48,42 +50,51 @@ internal static class ProxyRelay
         }, httpClient, loggerFactory);
         await using var upstream = await connector.ConnectAsync(cancellationToken);
         var endOfInput = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var stdio = new StreamServerTransport(
+        var stdio = new StreamServerTransport(
             new BoundedLineStream(Console.OpenStandardInput(), settings.MaxRequestBytes,
                 () => endOfInput.TrySetResult()),
             Console.OpenStandardOutput(), "Kugutsu proxy", loggerFactory);
-        var recovery = new ProxyRecovery(httpClient, new Uri(settings.ServerUrl!, UriKind.Absolute),
-            settings.RequestTimeoutSeconds, logger, lifetime.Token, session.ResumeAsync);
-        var requests = new System.Collections.Concurrent.ConcurrentDictionary<RequestId, byte>();
-        var input = ForwardInputAsync(stdio, upstream, lifetime, settings.RequestTimeoutSeconds,
-            logger, recovery, requests, session);
-        var output = ForwardOutputAsync(upstream, stdio, settings.RequestTimeoutSeconds,
-            lifetime.Token, requests);
-        var trigger = LogFailureStage.EndOfInput;
         try
         {
-            var first = await Task.WhenAny(input, output, endOfInput.Task);
-            trigger = first == input ? LogFailureStage.Input
-                : first == output ? LogFailureStage.Output : LogFailureStage.EndOfInput;
-            await first;
-            if (first == output && !lifetime.IsCancellationRequested)
-            { throw new ProxyException(LogError.McpTransportFailed); }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        finally
-        {
-            await lifetime.CancelAsync();
-            try { await Task.WhenAll(input, output, recovery.Completion, session.Completion); }
-            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-            catch (Exception exception)
+            var recovery = new ProxyRecovery(httpClient, new Uri(settings.ServerUrl!, UriKind.Absolute),
+                settings.RequestTimeoutSeconds, logger, lifetime.Token, session.ResumeAsync);
+            var requests = new System.Collections.Concurrent.ConcurrentDictionary<RequestId, byte>();
+            var input = ForwardInputAsync(stdio, upstream, lifetime, settings.RequestTimeoutSeconds,
+                logger, recovery, requests, session);
+            var output = ForwardOutputAsync(upstream, stdio, settings.RequestTimeoutSeconds,
+                lifetime.Token, requests);
+            var trigger = LogFailureStage.EndOfInput;
+            try
             {
-                // 終了の契機と、失敗した各処理の例外分類だけを記録する。例外文言は保存しない。
-                logger.WriteTrigger(trigger);
-                WriteFaults(logger, (input, LogFailureStage.Input), (output, LogFailureStage.Output),
-                    (recovery.Completion, LogFailureStage.Recovery), (session.Completion, LogFailureStage.Session));
-                throw Classify(exception);
+                var first = await Task.WhenAny(input, output, endOfInput.Task);
+                trigger = first == input ? LogFailureStage.Input
+                    : first == output ? LogFailureStage.Output : LogFailureStage.EndOfInput;
+                await first;
+                if (first == output && !lifetime.IsCancellationRequested)
+                { throw new ProxyException(LogError.McpTransportFailed); }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+            finally
+            {
+                await lifetime.CancelAsync();
+                ProxyException? fault = null;
+                try { await Task.WhenAll(input, output, recovery.Completion, session.Completion); }
+                catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+                catch (Exception exception)
+                {
+                    // 終了の契機と、失敗した各処理の例外分類だけを記録する。例外文言は保存しない。
+                    logger.WriteTrigger(trigger);
+                    WriteFaults(logger, (input, LogFailureStage.Input), (output, LogFailureStage.Output),
+                        (recovery.Completion, LogFailureStage.Recovery), (session.Completion, LogFailureStage.Session));
+                    fault = Classify(exception);
+                }
+                // 標準入力が続いている間に中継を止める場合、応答待ちの要求へエラーを返してクライアントの待機を終わらせる。
+                if (!endOfInput.Task.IsCompleted && !cancellationToken.IsCancellationRequested)
+                { await ReplyStoppedAsync(stdio, requests, settings.RequestTimeoutSeconds, logger); }
+                if (fault is not null) { throw fault; }
             }
         }
+        finally { await DisposeInputAsync(stdio); }
         logger.WriteEvent(LogLevel.Information, LogEvent.McpDisconnected, LogOutcome.Succeeded);
     }
 
@@ -165,6 +176,51 @@ internal static class ProxyRelay
             await lifetime.CancelAsync();
             await Task.WhenAll(pending);
         }
+    }
+
+    /// <summary>
+    /// 中継を止める時点で応答していない要求へ、同じIDで-32003を1回だけ返す。送信できなければ残りを諦めて記録する。
+    /// </summary>
+    private static async Task ReplyStoppedAsync(ITransport input,
+        System.Collections.Concurrent.ConcurrentDictionary<RequestId, byte> requests, int timeoutSeconds, ILogger logger)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Min(timeoutSeconds, StopReplySeconds)));
+        foreach (var id in requests.Keys)
+        {
+            if (!requests.TryRemove(id, out _)) { continue; }
+            try
+            {
+                await input.SendMessageAsync(new JsonRpcError
+                {
+                    Id = id,
+                    Error = new JsonRpcErrorDetail
+                    {
+                        Code = -32003, Message = "MCP relay stopped; request outcome is unknown. Do not replay automatically.",
+                        Data = new System.Text.Json.Nodes.JsonObject { ["outcome"] = "unknown", ["replayed"] = false }
+                    }
+                }, deadline.Token);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException
+                or InvalidOperationException or ObjectDisposedException)
+            {
+                logger.WriteEvent(LogLevel.Warning, LogEvent.McpMessageFailed, LogOutcome.Failed,
+                    error: exception is OperationCanceledException ? LogError.Timeout : LogError.McpTransportFailed);
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 標準入力の読取りはEOFまで中断できないため、破棄の完了を短時間だけ待つ。待ち切れなければ読取りを残したまま
+    /// 終了へ進み、プロセス終了で解放する。後から失敗しても未観測例外にしない。
+    /// </summary>
+    private static async Task DisposeInputAsync(StreamServerTransport stdio)
+    {
+        var disposal = stdio.DisposeAsync().AsTask();
+        if (await Task.WhenAny(disposal, Task.Delay(TimeSpan.FromSeconds(StopReplySeconds))) == disposal)
+        { await disposal; return; }
+        _ = disposal.ContinueWith(static task => _ = task.Exception, CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 
     private static void WriteFaults(ILogger logger, params (Task Task, LogFailureStage Stage)[] tasks)
