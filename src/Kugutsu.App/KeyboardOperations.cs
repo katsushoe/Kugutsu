@@ -84,6 +84,14 @@ internal sealed class KeyboardOperations(WindowStateOperations windows)
         return JsonSerializer.SerializeToElement(new { windowId, utf16Length = text.Length, inputSent = true });
     }
 
+    /// <summary>キー名と修飾キー名を、コンソール入力バッファへ書くキーへ変換する。名前は呼出し前に検証済みとする。</summary>
+    internal static ConsoleKeyInput ToConsoleKey(string key, string[] modifiers)
+    {
+        var stroke = Keys[key];
+        return new ConsoleKeyInput(stroke.Code, stroke.Extended, modifiers.Contains("Ctrl", StringComparer.Ordinal),
+            modifiers.Contains("Alt", StringComparer.Ordinal), modifiers.Contains("Shift", StringComparer.Ordinal));
+    }
+
     internal static string[] ReadModifiers(JsonElement args) => args.TryGetProperty("modifiers", out var value)
         ? value.EnumerateArray().Select(item => item.GetString()!).ToArray() : [];
 
