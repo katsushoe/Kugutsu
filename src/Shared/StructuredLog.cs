@@ -34,7 +34,7 @@ internal enum LogFailureStage
 {
     EndOfInput, Input, Output, Recovery, Session,
     ShellLookup, ShellWindow, ShellRelationship, ShellWindowOwner, SessionRegistration,
-    ProbeUnavailable, ProbeStart, ProbeTimeout, ProbeExit, ProbeOutput, ConsoleMembers, UnregisteredClose
+    ProbeUnavailable, ProbeStart, ProbeTimeout, ProbeExit, ProbeOutput, ConsoleMembers, UnregisteredClose, InputWrite
 }
 
 /// <summary>Exception categories recorded without type names or messages.</summary>

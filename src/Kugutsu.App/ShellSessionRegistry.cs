@@ -42,7 +42,7 @@ internal sealed class ShellSessionRegistry(ApplicationReferenceRegistry applicat
         var reference = new ShellSessionReference("sh_" + Guid.NewGuid().ToString("N"), binding.Kind,
             binding.PowerShell, binding.Application, binding.ShellProcess, binding.Window);
         var entry = new Entry(reference, binding, binding.InputIdentity);
-        await VerifyAsync(entry, token);
+        await VerifyAsync(entry, true, token);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -55,7 +55,18 @@ internal sealed class ShellSessionRegistry(ApplicationReferenceRegistry applicat
         return reference;
     }
 
-    internal async ValueTask<ResolvedShellSession> ResolveAsync(string id, ShellSessionKind expectedKind, CancellationToken token)
+    internal ValueTask<ResolvedShellSession> ResolveAsync(string id, ShellSessionKind expectedKind, CancellationToken token)
+        => ResolveAsync(id, expectedKind, true, token);
+
+    /// <summary>
+    /// 参照の世代だけを照合し、補助プロセスによるコンソール所属確認を省く。呼出し側が同等の所属確認を
+    /// 自ら行う場合（コンソール入力バッファへの書込み）に限って使う。
+    /// </summary>
+    internal ValueTask<ResolvedShellSession> ResolveWithoutBindingAsync(string id, ShellSessionKind expectedKind, CancellationToken token)
+        => ResolveAsync(id, expectedKind, false, token);
+
+    private async ValueTask<ResolvedShellSession> ResolveAsync(string id, ShellSessionKind expectedKind, bool verifyBinding,
+        CancellationToken token)
     {
         Entry entry;
         lock (_gate)
@@ -65,7 +76,7 @@ internal sealed class ShellSessionRegistry(ApplicationReferenceRegistry applicat
             if (!_entries.TryGetValue(id, out entry!)) { throw new WindowReferenceException(ErrorCode.SESSION_NOT_FOUND); }
             if (entry.Reference.Kind != expectedKind) { throw new WindowReferenceException(ErrorCode.SESSION_TYPE_MISMATCH); }
         }
-        await VerifyAsync(entry, token);
+        await VerifyAsync(entry, verifyBinding, token);
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -76,14 +87,14 @@ internal sealed class ShellSessionRegistry(ApplicationReferenceRegistry applicat
         return new(entry.Reference, entry.Binding);
     }
 
-    private async ValueTask VerifyAsync(Entry entry, CancellationToken token)
+    private async ValueTask VerifyAsync(Entry entry, bool verifyBinding, CancellationToken token)
     {
         var reference = entry.Reference;
         VerifyIdentity(entry);
         try
         {
             VerifyReferences(reference, token);
-            await entry.Binding.VerifyBindingAsync(token);
+            if (verifyBinding) { await entry.Binding.VerifyBindingAsync(token); }
             VerifyIdentity(entry);
             VerifyReferences(reference, token);
         }
