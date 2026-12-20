@@ -74,7 +74,8 @@ internal static class Program
             var settings = SettingsLoader.Load(paths);
             logProvider.ApplySettings(settings);
             logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Started);
-            using var instanceLease = SingleInstanceLease.TryAcquire();
+            using var instanceLease = MeasureStartupStage(logger, LogFailureStage.StartupInstanceLease,
+                SingleInstanceLease.TryAcquire);
             if (instanceLease is null)
             {
                 logger.WriteEvent(LogLevel.Error, LogEvent.StartupFailure, LogOutcome.Failed,
@@ -89,10 +90,13 @@ internal static class Program
                 static (state, _) => ((CancellationTokenSource)state!).Cancel(), shutdownRequested, Timeout.Infinite, true);
             try
             {
-                using var credential = CredentialLoader.Load();
-                await using (var host = HttpHost.Create(settings, paths, logProvider, credential))
+                using var credential = MeasureStartupStage(logger, LogFailureStage.StartupCredential,
+                    CredentialLoader.Load);
+                await using (var host = MeasureStartupStage(logger, LogFailureStage.StartupHostCreate,
+                    () => HttpHost.Create(settings, paths, logProvider, credential)))
                 {
-                    await HttpHost.StartAsync(host);
+                    await MeasureStartupStageAsync(logger, LogFailureStage.StartupHostStart,
+                        () => HttpHost.StartAsync(host));
                     logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
                     Volatile.Write(ref _startupCompleted, 1);
                     using var stopping = CancellationTokenSource.CreateLinkedTokenSource(
@@ -158,6 +162,40 @@ internal static class Program
         uiThread.SetApartmentState(ApartmentState.STA);
         uiThread.Start();
         return completion.Task;
+    }
+
+    /// <summary>
+    /// 起動の1段階の所要時間と成否を記録する。起動失敗の原因段階をログから特定するため、失敗時も記録してから例外を戻す。
+    /// </summary>
+    private static T MeasureStartupStage<T>(ILogger logger, LogFailureStage stage, Func<T> action)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        T result;
+        try { result = action(); }
+        catch (Exception)
+        {
+            logger.WriteStartupStage(stage, LogOutcome.Failed,
+                (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
+        logger.WriteStartupStage(stage, LogOutcome.Succeeded,
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        return result;
+    }
+
+    /// <summary>非同期の起動段階について、所要時間と成否を同じ形式で記録する。</summary>
+    private static async Task MeasureStartupStageAsync(ILogger logger, LogFailureStage stage, Func<Task> action)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { await action(); }
+        catch (Exception)
+        {
+            logger.WriteStartupStage(stage, LogOutcome.Failed,
+                (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
+        logger.WriteStartupStage(stage, LogOutcome.Succeeded,
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
     private static void ReportFailure(ILogger logger, Exception exception)
