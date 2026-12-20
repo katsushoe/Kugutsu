@@ -42,6 +42,6 @@ ADR 0003の補助プロセス`Kugutsu.ConsoleProbe.exe`に入力モード（第1
 
 ## 実装・検証・文書への対応
 
-上記の各クラスと補助プロセスを実装し、全体ビルドで警告0件・エラー0件を確認しました。2026-12-19に開発機で補助プロセスを直接起動し、Explorer経由で起動したconhost上のWindows PowerShell 5.1へメモ帳を前面にしたまま書き込み、英字と日本語のコマンド実行、入力途中の行のCtrl+Cによる取消、実行中コマンドのCtrl+Cによる中断を確認しました。同日、開発版の本体と中継プロセスを使い、MCP経由で`powershell.launch`→`powershell.send_keys`（6回）→`powershell.exit`を、利用者のChromeが前面にある状態で行い、コマンド実行・日本語・Ctrl+Cによる中断・Win修飾の拒否を確認しました。前面ウィンドウは変わりませんでした。pwsh 7と高負荷時は未確認です。仕様書P10-10と操作表へ反映しました。
+上記の各クラスと補助プロセスを実装し、全体ビルドで警告0件・エラー0件を確認しました。2026-12-19に開発機で補助プロセスを直接起動し、Explorer経由で起動したconhost上のWindows PowerShell 5.1へメモ帳を前面にしたまま書き込み、英字と日本語のコマンド実行、入力途中の行のCtrl+Cによる取消、実行中コマンドのCtrl+Cによる中断を確認しました。同日、開発版の本体と中継プロセスを使い、MCP経由で`powershell.launch`→`powershell.send_keys`（6回）→`powershell.exit`を、利用者のChromeが前面にある状態で行い、コマンド実行・日本語・Ctrl+Cによる中断・Win修飾の拒否を確認しました。前面ウィンドウは変わりませんでした。2026-12-20、公開版1.0.3.10のインストール版でMCP経由の確認を3回行い、いずれもコマンド実行・日本語・Ctrl+Cによる中断・Win修飾の拒否は仕様どおりでした。ただし1回だけ最初のコマンドが実行されず（send_keysは成功を返し、補助プロセスは全件の書込みを報告）、その後の4回の確認では再現せず、原因は未特定です。pwsh 7と高負荷時は未確認です。仕様書P10-10と操作表へ反映しました。
 
 参照: [WriteConsoleInput](https://learn.microsoft.com/en-us/windows/console/writeconsoleinput)、[GenerateConsoleCtrlEvent](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)、[SetConsoleCtrlHandler](https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler)、[GetConsoleMode](https://learn.microsoft.com/en-us/windows/console/getconsolemode)。
