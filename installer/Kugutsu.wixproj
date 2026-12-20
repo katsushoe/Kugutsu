@@ -13,7 +13,8 @@
   </PropertyGroup>
   <ItemGroup><PackageReference Include="WixToolset.Netfx.wixext" Version="7.0.0" /><Compile Include="Product.wxs" /></ItemGroup>
 
-  <Target Name="GenerateInstallationManifest" BeforeTargets="Build">
+  <!-- BeforeTargets="Build"ではBuildの依存ターゲット（MSI作成）の後に動き、前回の一覧が収録されるため、BeforeBuildの前に実行する。 -->
+  <Target Name="GenerateInstallationManifest" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(PayloadRoot)\bin\Kugutsu.exe')" Text="PayloadRoot must point to a built Kugutsu layout containing bin, config, and dat." />
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\New-InstallationManifest.ps1&quot; -BinDirectory &quot;$(PayloadRoot)\bin&quot;" />
   </Target>
