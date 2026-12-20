@@ -181,7 +181,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - MCPツール一覧は次のとおりです。全ツールは認証済み要求のみを受理し、共通応答形式は本節の後半に定めます。
 - P02-04では`get_version`だけを公開します。引数なしで即時応答し、操作バッファ・要求ID・MCPロックを必要としません。認証・Host／Origin検証はHTTPホストの全要求向け処理を適用します。
-- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.10です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
+- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.11です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
 - SDKのCallToolResultへ共通応答を変換し、structuredContentとcontent内のJSONテキストを一致させます。isErrorはfalseです。版情報を設定ファイルから上書きせず、ツール呼出しでディスク・資格情報の再読込みやウィンドウ操作を行いません。
 
 | MCPツール | 用途 | 主な入力 | 返却内容・動作 |
@@ -703,7 +703,7 @@ otepad.exe）のAPP_INSTANCE_UNRESOLVEDを確認（引き継がれたメモ帳�
 
 - P16-01 配布マニフェスト：scripts/New-InstallationManifest.ps1はステージ済みbinを対象にKugutsu各アセンブリの版と全製品バイナリのSHA-256を記録し、Aloe依存物はAloeDependencies.csの固定版・名前・ハッシュと照合する。不足・不一致時は生成を中断する。installation.jsonは一時ファイルから置換し、x86/net10.0-windowsを宣言する。実際のDebug配置で11ファイルの生成とJSONパースを確認。MSI統合はP16-02で完了（MSIビルド時にinstallation.jsonを生成）。2026-12-04時点でKugutsu.exe・Kugutsu.msi・Kugutsu.Setup.exeはいずれも未署名。2026-12-05にコード署名は行わない方針と決定し、配布物は未署名のまま公開してSHA256SUMS.txtのハッシュ照合で完全性を確認する。
 
-- P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。
+- P16-02 WiX MSI：installer/Kugutsu.wixprojはステージ済みペイロードからinstallation.jsonを生成後、WiX Files harvestingでbin/config/datの構造を保持して収録し、空のlogsを作る。32bit Program Filesを初期位置としてINSTALLFOLDERによる任意パス変更を許す。UpgradeCodeとMajorUpgradeを設定。E:\Kugutsu指定例とビルド手順をinstaller/README.mdへ記録した。WiX ICE検証込みのx86 MSIビルド成功（警告0・エラー0）。インストール・公開はしていない。2026-12-20に、生成処理がMSI作成の後に動き、収録されたinstallation.jsonが直前のビルドの内容になる不具合を確認した（公開済みの1.0.3.5、1.0.3.9、1.0.3.10のMSIはいずれも16件中8件のSHA-256が実物と不一致。他の版は未調査。本体はこのファイルを読まない）。生成をBeforeBuildの前へ移し、古い内容のinstallation.jsonを置いた状態からのビルドで、収録された一覧の版とSHA-256が16件とも実物と一致することをMSIの展開で確認した。
 
 - P16-03 MCP資格情報初期生成：CredentialLoader.EnsureCreatedはユーザー単位Mutex下で既存資格情報を検証し、欠落時だけ32バイト乱数由来のURL-safe tokenをCredWriteで保存する。Mainの限定CLIフラグをFileRef deferred MSI actionがImpersonate=yesで起動し、値を引数・ログ・ファイルへ出力しない。修復・更新・再インストールは既存値を維持し、uninstallでは削除しない。対話的な導入ユーザーのCredential Managerを対象とし、SYSTEM無人配布で対話ユーザー用を生成できない制約を説明。ソリューションとWiX ICE検証付きMSIビルド成功（警告0・エラー0）。2026-12-01にBurnセットアップ1.0.2の無人修復で、削除済みの資格情報が導入ユーザーのCredential Managerへ新規作成されることを確認（長さ86バイト、値は読み取っていない）。更新・アンインストール・再インストールでは既存資格情報の作成日時が変わらないことを2026-11-29に確認済み。新規作成後に起動したKugutsu.McpProxyからinitializeとtools/list（14件）が成功することを2026-12-04に確認。資格情報の作り直し前から動いているプロキシは古い値を保持するため、AIクライアントの再起動が必要。
 
