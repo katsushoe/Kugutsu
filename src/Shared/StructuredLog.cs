@@ -17,7 +17,7 @@ internal enum LogEvent
     OperationCompleted, LockAcquired, LockRenewed, LockReleased, LockExpired,
     SignalRegistered, SignalChanged, SignalRemoved, RequestCancellationRequested,
     EmergencyStopActivated, OperationAdmissionResumed,
-    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail, ShellBindingFailure,
+    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail, ShellBindingFailure, StartupStage,
 }
 
 /// <summary>Operation categories without input values or target names.</summary>
@@ -29,12 +29,13 @@ internal enum LogOutcome { Started, Succeeded, Failed, Cancelled, TimedOut }
 /// <summary>Diagnostic codes independent of exception messages.</summary>
 internal enum LogError { ConfigurationInvalid, IoFailure, PermissionDenied, UnexpectedFailure, OperationFailed, Cancelled, Timeout, RequestTimeout, LogWriteFailed, CredentialMissing, CredentialInvalid, CredentialUnavailable, HttpPortInUse, HttpHostStartFailed, McpAuthenticationFailed, McpTransportFailed, McpProtocolFailed, McpSessionFailed, InstanceAlreadyRunning, HttpHostStopFailed }
 
-/// <summary>Relay part or dedicated-console check where a failure was observed.</summary>
+/// <summary>Relay part, dedicated-console check or app startup stage that an event refers to.</summary>
 internal enum LogFailureStage
 {
     EndOfInput, Input, Output, Recovery, Session,
     ShellLookup, ShellWindow, ShellRelationship, ShellWindowOwner, SessionRegistration,
-    ProbeUnavailable, ProbeStart, ProbeTimeout, ProbeExit, ProbeOutput, ConsoleMembers, UnregisteredClose, InputWrite
+    ProbeUnavailable, ProbeStart, ProbeTimeout, ProbeExit, ProbeOutput, ConsoleMembers, UnregisteredClose, InputWrite,
+    StartupInstanceLease, StartupCredential, StartupHostCreate, StartupHostStart
 }
 
 /// <summary>Exception categories recorded without type names or messages.</summary>
@@ -102,7 +103,8 @@ internal static class AuditLog
         LogError? error = null, [CallerFilePath] string sourceFile = "", [CallerLineNumber] int sourceLine = 0)
     {
         ArgumentNullException.ThrowIfNull(logger);
-        if (!Enum.IsDefined(stage) || stage < LogFailureStage.ShellLookup || elapsedMilliseconds < 0
+        if (!Enum.IsDefined(stage) || stage < LogFailureStage.ShellLookup
+            || stage >= LogFailureStage.StartupInstanceLease || elapsedMilliseconds < 0
             || (error.HasValue && !Enum.IsDefined(error.Value)) || sourceLine < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(stage), "Invalid audit metadata.");
@@ -112,6 +114,23 @@ internal static class AuditLog
             null, elapsedMilliseconds, error, Path.GetFileName(sourceFile), sourceLine, new LogFailureDetail(stage));
         logger.Log(LogLevel.Warning, new EventId((int)LogEvent.ShellBindingFailure), entry, null,
             static (state, _) => state.Event.ToString());
+    }
+
+    /// <summary>Writes how long one app startup stage took and whether it completed, never exception text.</summary>
+    public static void WriteStartupStage(this ILogger logger, LogFailureStage stage, LogOutcome outcome,
+        long elapsedMilliseconds, [CallerFilePath] string sourceFile = "", [CallerLineNumber] int sourceLine = 0)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        if (!Enum.IsDefined(stage) || stage < LogFailureStage.StartupInstanceLease
+            || outcome is not (LogOutcome.Succeeded or LogOutcome.Failed) || elapsedMilliseconds < 0 || sourceLine < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(stage), "Invalid audit metadata.");
+        }
+
+        var entry = new SafeLogEntry(LogEvent.StartupStage, outcome, null, null, null, elapsedMilliseconds, null,
+            Path.GetFileName(sourceFile), sourceLine, new LogFailureDetail(stage));
+        logger.Log(outcome == LogOutcome.Succeeded ? LogLevel.Information : LogLevel.Warning,
+            new EventId((int)LogEvent.StartupStage), entry, null, static (state, _) => state.Event.ToString());
     }
 
     /// <summary>Classifies failures without retaining their messages or inner exceptions.</summary>
