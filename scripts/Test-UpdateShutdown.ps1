@@ -1,12 +1,15 @@
 # Run after the Release build of Kugutsu and the MSI build, with a local MCP server and credential.
 [CmdletBinding()]
 param(
-    [string]$MsiPath = "$PSScriptRoot\..\artifacts\installers\Kugutsu.msi",
-    # The MSI build command in installer/README.md uses the default Debug configuration of the WiX project.
-    [string]$HelperPath = "$PSScriptRoot\..\installer\obj\Debug\ShutdownBeforeUpdate.exe"
+    [string]$MsiPath,
+    [string]$HelperPath
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..").Path
+# Windows PowerShell 5.1 can leave $PSScriptRoot empty in parameter defaults, so set them here.
+if (!$MsiPath) { $MsiPath = "$root\artifacts\installers\Kugutsu.msi" }
+# The MSI build command in installer/README.md uses the default Debug configuration of the WiX project.
+if (!$HelperPath) { $HelperPath = "$root\installer\obj\Debug\ShutdownBeforeUpdate.exe" }
 $helper = (Resolve-Path $HelperPath).Path
 $installer = New-Object -ComObject WindowsInstaller.Installer
 $database = $installer.OpenDatabase((Resolve-Path $MsiPath).Path, 0)
@@ -71,8 +74,10 @@ try {
     $info.FileName = "$work\legacy\Kugutsu.McpProxy.exe"
     $legacy = [Diagnostics.Process]::Start($info)
     $children += $legacy
-    Invoke-ShutdownCheck "$work\legacy" '' 3
-    if ($legacy.HasExited) { throw 'Legacy process was terminated' }
+    Invoke-ShutdownCheck "$work\other" '' 0
+    if ($legacy.HasExited) { throw 'Unrelated legacy relay was terminated' }
+    Invoke-ShutdownCheck "$work\legacy" '' 0
+    if (!$legacy.WaitForExit(1000)) { throw 'Legacy relay was not closed' }
     # Use an isolated app event so this test cannot stop the user's running tray app.
     $source = Get-Content "$root\src\Shared\ShutdownSignals.cs" -Raw
     $source.Replace('Kugutsu-Shutdown-', "Kugutsu-$($work.Name)-") |
@@ -105,7 +110,15 @@ class TrayFixture {
     if (!$ready.Wait(5000) -or $ready.Result -ne 'ready') { throw 'Tray fixture unavailable' }
     Invoke-ShutdownCheck $work.FullName '' 0
     if (!$tray.HasExited -or $tray.ExitCode -ne 0) { throw 'Helper did not wait for app shutdown' }
-    'Passed: MSI sequencing and action type, idle, path isolation, two relays, legacy refusal, app exit wait.'
+
+    # An app without a shutdown listener must be left running, unlike a relay.
+    Copy-Item "$work\legacy\Kugutsu.McpProxy.exe" "$work\legacy\Kugutsu.exe"
+    $info.FileName = "$work\legacy\Kugutsu.exe"
+    $legacyApp = [Diagnostics.Process]::Start($info)
+    $children += $legacyApp
+    Invoke-ShutdownCheck "$work\legacy" '' 3
+    if ($legacyApp.HasExited) { throw 'Legacy app was terminated' }
+    'Passed: MSI sequencing and action type, idle, path isolation, two relays, legacy relay closed, app exit wait, legacy app refusal.'
 }
 finally {
     foreach ($child in $children) {

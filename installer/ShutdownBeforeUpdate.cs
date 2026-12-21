@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -12,6 +13,10 @@ internal static class ShutdownBeforeUpdate
 {
     private const int TimeoutMilliseconds = 60000;
     private const int ListenerStartupMilliseconds = 5000;
+    private const int RelayExitMilliseconds = 15000;
+    private const int KillWaitMilliseconds = 5000;
+    private const string RelayName = "Kugutsu.McpProxy";
+    private const string AppName = "Kugutsu";
 
     private static int Main(string[] args)
     {
@@ -69,12 +74,13 @@ internal static class ShutdownBeforeUpdate
     private static bool Stop(string app, string previous, int session)
     {
         var timer = Stopwatch.StartNew();
+        var signalled = new HashSet<int>();
         do
         {
             // Drain all relays first. Check again after the server exits in case a client reconnected.
-            var state = SignalRunning("Kugutsu.McpProxy", app, previous, session);
-            if (state == State.Stopped) { state = SignalRunning("Kugutsu", app, previous, session); }
-            if (state == State.Stopped) { state = SignalRunning("Kugutsu.McpProxy", app, previous, session); }
+            var state = SignalRunning(RelayName, app, previous, session, signalled, timer);
+            if (state == State.Stopped) { state = SignalRunning(AppName, app, previous, session, signalled, timer); }
+            if (state == State.Stopped) { state = SignalRunning(RelayName, app, previous, session, signalled, timer); }
             if (state == State.Stopped) { return true; }
             if (state == State.NoListener && timer.ElapsedMilliseconds >= ListenerStartupMilliseconds)
             { return false; }
@@ -86,7 +92,8 @@ internal static class ShutdownBeforeUpdate
 
     private enum State { Stopped, NoListener, Signalled }
 
-    private static State SignalRunning(string name, string app, string previous, int session)
+    private static State SignalRunning(string name, string app, string previous, int session,
+        HashSet<int> signalled, Stopwatch timer)
     {
         var state = State.Stopped;
         foreach (var process in Process.GetProcessesByName(name))
@@ -99,11 +106,23 @@ internal static class ShutdownBeforeUpdate
                     var file = process.MainModule.FileName;
                     if (!Matches(file, app, name) && !Matches(file, previous, name)) { continue; }
                     if (state == State.Stopped) { state = State.NoListener; }
-                    var key = name == "Kugutsu" ? ShutdownSignals.AppName() : ShutdownSignals.ProxyName(process.Id);
+                    var key = name == AppName ? ShutdownSignals.AppName() : ShutdownSignals.ProxyName(process.Id);
                     EventWaitHandle signal;
                     if (EventWaitHandle.TryOpenExisting(key, out signal))
                     {
                         using (signal) { signal.Set(); }
+                        signalled.Add(process.Id);
+                    }
+                    // An exiting process closes its event before it ends, so remember that it accepted the request.
+                    var accepted = signalled.Contains(process.Id);
+                    if (accepted) { state = State.Signalled; }
+
+                    // Relays hold no durable state, so close those that cannot or do not answer.
+                    // The app is never killed: that would leave its tray icon and interrupt an operation.
+                    var limit = accepted ? RelayExitMilliseconds : ListenerStartupMilliseconds;
+                    if (name == RelayName && timer.ElapsedMilliseconds >= limit)
+                    {
+                        Kill(process);
                         state = State.Signalled;
                     }
                 }
@@ -112,6 +131,17 @@ internal static class ShutdownBeforeUpdate
             }
         }
         return state;
+    }
+
+    private static void Kill(Process process)
+    {
+        try { process.Kill(); }
+        catch (Win32Exception)
+        {
+            // Windows denies access while a process is already terminating.
+            if (!process.WaitForExit(KillWaitMilliseconds)) { throw; }
+        }
+        process.WaitForExit(KillWaitMilliseconds);
     }
 
     private static bool Matches(string file, string app, string name)
