@@ -25,6 +25,8 @@ internal static class Program
 
         try
         {
+            using var request = new EventWaitHandle(false, EventResetMode.AutoReset,
+                ShutdownSignals.ProxyName(Environment.ProcessId));
             var paths = InstallationPaths.FromExecutableDirectory(AppContext.BaseDirectory);
             logProvider.OpenFile(paths);
             var serverUrlOverride = ProxyArguments.Parse(args);
@@ -34,10 +36,22 @@ internal static class Program
             using var credential = CredentialLoader.Load();
             logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
             using var shutdown = new CancellationTokenSource();
-            ConsoleCancelEventHandler onCancel = (_, args) => { args.Cancel = true; shutdown.Cancel(); };
+            void Stop()
+            {
+                try { shutdown.Cancel(); }
+                catch (ObjectDisposedException) { /* Normal exit won the race. */ }
+            }
+            ConsoleCancelEventHandler onCancel = (_, args) => { args.Cancel = true; Stop(); };
             Console.CancelKeyPress += onCancel;
+            var wait = ThreadPool.RegisterWaitForSingleObject(request, (_, _) => Stop(), null,
+                Timeout.Infinite, executeOnlyOnce: true);
             try { await ProxyRelay.RunAsync(settings, credential, loggerFactory, logger, shutdown.Token); }
-            finally { Console.CancelKeyPress -= onCancel; }
+            catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
+            finally
+            {
+                wait.Unregister(null);
+                Console.CancelKeyPress -= onCancel;
+            }
             logger.WriteEvent(LogLevel.Information, LogEvent.Shutdown, LogOutcome.Succeeded);
             return 0;
         }

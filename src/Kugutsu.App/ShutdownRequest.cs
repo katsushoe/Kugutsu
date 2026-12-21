@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Security.Principal;
+using Kugutsu.Hosting;
 
 namespace Kugutsu.App;
 
@@ -12,16 +12,8 @@ internal static class ShutdownRequest
     /// <summary>本体が終了するまで待つ上限。実行中操作の停止確認を含む。</summary>
     internal static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(60);
 
-    internal static string EventName => $"Local\\Kugutsu-Shutdown-{SessionSuffix()}";
-    internal static string PresenceName => $"Local\\Kugutsu-{SessionSuffix()}";
-
-    private static string SessionSuffix()
-    {
-        var userSid = WindowsIdentity.GetCurrent().User?.Value
-            ?? throw new InvalidOperationException("The current Windows user has no SID.");
-        using var process = Process.GetCurrentProcess();
-        return $"{userSid}-{process.SessionId}";
-    }
+    internal static string EventName => ShutdownSignals.AppName();
+    internal static string PresenceName => $"Local\\Kugutsu-{ShutdownSignals.SessionSuffix()}";
 
     /// <summary>実行中の本体が待ち受ける終了要求イベントを作成する。</summary>
     internal static EventWaitHandle CreateListener() =>

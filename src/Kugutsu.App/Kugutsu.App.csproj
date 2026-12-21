@@ -30,6 +30,7 @@
     <Compile Include="../Shared/LaunchTargetDetector.cs" Link="Hosting/LaunchTargetDetector.cs" />
     <Compile Include="../Shared/NativeSystemPath.cs" Link="Hosting/NativeSystemPath.cs" />
     <Compile Include="../Shared/BearerCredential.cs" Link="Hosting/BearerCredential.cs" />
+    <Compile Include="../Shared/ShutdownSignals.cs" Link="Hosting/ShutdownSignals.cs" />
     <Compile Include="../Shared/SessionProtocol.cs" Link="Hosting/SessionProtocol.cs" />
   </ItemGroup>
   <Target Name="CopyDefaultSettings" AfterTargets="Build">

@@ -19,6 +19,8 @@
       <MsiPackage Id="KugutsuMsiPackage" SourceFile="$(KugutsuMsiPath)"
                   Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="E:\Kugutsu" />
+        <!-- 4 = BOOTSTRAPPER_DISPLAY_FULL。全画面表示のときだけ、更新前の終了に失敗したら再試行を確認させる。 -->
+        <MsiProperty Name="KUGUTSU_SHUTDOWN_PROMPT" Value="1" Condition="WixBundleUILevel = 4" />
       </MsiPackage>
     </Chain>
   </Bundle>
