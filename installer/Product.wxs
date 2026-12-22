@@ -65,6 +65,8 @@
       <Files Include="$(PayloadRoot)\bin\**">
         <Exclude Files="$(PayloadRoot)\bin\Kugutsu.exe" />
         <Exclude Files="$(PayloadRoot)\bin\**\*.pdb" />
+        <!-- インストール時に作るファイル。ビルド用フォルダーに残った古いものを配布しない。 -->
+        <Exclude Files="$(PayloadRoot)\bin\drivers\**" />
       </Files>
     </ComponentGroup>
     <ComponentGroup Id="ConfigPayload" Directory="CONFIGDIR">
@@ -74,6 +76,7 @@
       </Component>
       <Files Include="$(PayloadRoot)\config\**">
         <Exclude Files="$(PayloadRoot)\config\appsettings.json" />
+        <Exclude Files="$(PayloadRoot)\config\detected-launch-targets.json" />
       </Files>
     </ComponentGroup>
     <ComponentGroup Id="DataPayload" Directory="DATDIR">

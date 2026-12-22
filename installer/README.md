@@ -9,7 +9,7 @@ dotnet build ..\Kugutsu.slnx -c Release
 dotnet build .\Kugutsu.wixproj -p:PayloadRoot=..\artifacts\Release -p:ProductVersion=1.0.3.14
 ~~~
 
-The build generates bin/installation.json and checks the app, proxy, ConsoleProbe, AloeHost, fixed Aloe dependencies, OCR model files, x86 native libraries, and model license against their versions and SHA-256 values. The MSI project harvests bin, config, and dat into the matching installation folders and creates logs. A missing or modified fixed OCR asset stops the MSI build.
+The build generates bin/installation.json and checks the app, proxy, ConsoleProbe, AloeHost, fixed Aloe dependencies, OCR model files, x86 native libraries, and model license against their versions and SHA-256 values. The MSI project harvests bin, config, and dat into the matching installation folders and creates logs. It leaves out `bin/drivers` and `config/detected-launch-targets.json`, which are generated during installation, so copies left in the build folder are not shipped. A missing or modified fixed OCR asset stops the MSI build.
 
 During installation, Kugutsu detects Windows Terminal, Windows PowerShell, conhost, Firefox, Chrome, and Edge from existing executable paths and writes only found targets to `config/detected-launch-targets.json`. Existing entries in `appsettings.json` take precedence. App Execution Aliases are not treated as installed executables; an undetected target remains unavailable until configured manually.
 
