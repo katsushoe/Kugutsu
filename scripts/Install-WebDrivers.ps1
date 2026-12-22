@@ -117,6 +117,15 @@ function Save-OfficialDriver([string]$browser, [string]$version, [string]$driver
     return [pscustomobject]@{ browser=$browser; browserVersion=$version; driverVersion=$driverVersion; source=$uri; path=$destination; size=(Get-Item $destination).Length; sha256=(Get-Sha256 $destination); signatureValidation=$signatureValidation; signer=$signerThumbprint }
 }
 
+# 全体の打ち切りで途中終了しても取得済みの分を使えるよう、1つ導入するたびに保存する。
+function Save-Results {
+    $detected | Add-Member -NotePropertyName BrowserDriverPaths -NotePropertyValue $browserPaths -Force
+    $temporary = $config + '.tmp'
+    [IO.File]::WriteAllText($temporary, ($detected | ConvertTo-Json -Depth 8), $utf8)
+    Move-Item -LiteralPath $temporary -Destination $config -Force
+    [IO.File]::WriteAllText($manifestPath, (@{schemaVersion=1;architecture=$platform;drivers=$records.ToArray()} | ConvertTo-Json -Depth 8), $utf8)
+}
+
 if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { throw 'Detected launch target settings are missing.' }
 $detected = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
 $appSettings = Get-Content -LiteralPath (Join-Path $root 'config\appsettings.json') -Raw | ConvertFrom-Json
@@ -126,8 +135,11 @@ foreach ($name in $detected.BrowserLaunchTargets.PSObject.Properties.Name) { $br
 foreach ($name in $appSettings.Kugutsu.BrowserLaunchTargets.PSObject.Properties.Name) { $browserMappings[$name] = $appSettings.Kugutsu.BrowserLaunchTargets.$name }
 $browserPaths = @{}
 $records = [Collections.Generic.List[object]]::new()
+$failed = [Collections.Generic.List[string]]::new()
 $platform = if ([Environment]::Is64BitOperatingSystem) { 'win64' } else { 'win32' }
 Write-Step 'settings loaded'
+# 前回の打ち切りで残ったZIPがあると、新規作成に失敗するため先に消す。
+if (Test-Path -LiteralPath $workRoot) { Remove-Item -LiteralPath $workRoot -Recurse -Force }
 New-Item -ItemType Directory -Path $driversRoot,$workRoot -Force | Out-Null
 try {
     foreach ($browser in @('chrome','edge','firefox')) {
@@ -136,59 +148,65 @@ try {
         $target = $launchTargets | Where-Object { $_.Id -eq $id } | Select-Object -First 1
         if (-not $target -or -not (Test-Path -LiteralPath $target.ExecutablePath -PathType Leaf)) { continue }
         Write-Step ($browser + ' browser found')
-        $browserVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($target.ExecutablePath).FileVersion
-        $version = [version]($browserVersion -replace '[^0-9.].*$','')
-        $destinationDirectory = Join-Path $driversRoot $browser
-        New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
-        $destination = Join-Path $destinationDirectory (@{chrome='chromedriver.exe';edge='msedgedriver.exe';firefox='geckodriver.exe'}[$browser])
-        if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Force }
-        switch ($browser) {
-            'chrome' {
-                # ダウンロード先を含む版一覧は4MBを超え、Windows PowerShell 5.1では解析に数十秒かかる環境がある。
-                # 版だけの一覧（約130KB）から版を選び、ダウンロード先は公式の固定形式で組み立てる。
-                $metadata = Get-Json 'https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build.json'
-                $build = "$($version.Major).$($version.Minor).$($version.Build)"
-                $release = $metadata.builds.$build
-                if (-not $release -or $release.version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $release.version -notlike "$build.*") { throw "No official ChromeDriver matches Chrome build $build for $platform." }
-                $uri = "https://storage.googleapis.com/chrome-for-testing-public/$($release.version)/$platform/chromedriver-$platform.zip"
-                $record = Save-OfficialDriver $browser $version.ToString() $release.version $uri "chromedriver-$platform/chromedriver.exe" $destination
-                $record.driverVersion = $release.version
+        $destination = $null
+        $record = $null
+        try {
+            $browserVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($target.ExecutablePath).FileVersion
+            $version = [version]($browserVersion -replace '[^0-9.].*$','')
+            $destinationDirectory = Join-Path $driversRoot $browser
+            New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
+            $destination = Join-Path $destinationDirectory (@{chrome='chromedriver.exe';edge='msedgedriver.exe';firefox='geckodriver.exe'}[$browser])
+            if (Test-Path -LiteralPath $destination) { Remove-Item -LiteralPath $destination -Force }
+            switch ($browser) {
+                'chrome' {
+                    # ダウンロード先を含む版一覧は4MBを超え、Windows PowerShell 5.1では解析に数十秒かかる環境がある。
+                    # 版だけの一覧（約130KB）から版を選び、ダウンロード先は公式の固定形式で組み立てる。
+                    $metadata = Get-Json 'https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build.json'
+                    $build = "$($version.Major).$($version.Minor).$($version.Build)"
+                    $release = $metadata.builds.$build
+                    if (-not $release -or $release.version -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $release.version -notlike "$build.*") { throw "No official ChromeDriver matches Chrome build $build for $platform." }
+                    $uri = "https://storage.googleapis.com/chrome-for-testing-public/$($release.version)/$platform/chromedriver-$platform.zip"
+                    $record = Save-OfficialDriver $browser $version.ToString() $release.version $uri "chromedriver-$platform/chromedriver.exe" $destination
+                    $record.driverVersion = $release.version
+                }
+                'edge' {
+                    if ($version.Major -lt 79) { throw 'Installed Edge is older than the supported Chromium release.' }
+                    $edgeArch = if ($platform -eq 'win64') { 'win64' } else { 'win32' }
+                    $build = "$($version.Major).$($version.Minor).$($version.Build)"
+                    $latest = Get-OfficialResponse "https://msedgedriver.microsoft.com/LATEST_RELEASE_$($version.Major)_WINDOWS" 100
+                    try { $driverVersion = (Wait-Download $latest.Content.ReadAsStringAsync() ([DateTime]::UtcNow + $downloadTimeout)).Trim() }
+                    finally { $latest.Dispose() }
+                    if ($driverVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $driverVersion -notlike "$build.*") { throw 'Official Edge WebDriver does not match the installed browser build.' }
+                    $uri = "https://msedgedriver.microsoft.com/$driverVersion/edgedriver_$edgeArch.zip"
+                    $record = Save-OfficialDriver $browser $version.ToString() $driverVersion $uri 'msedgedriver.exe' $destination
+                    $record.driverVersion = $driverVersion
+                }
+                'firefox' {
+                    if ($version.Major -lt 115) { throw 'Installed Firefox is older than the supported release.' }
+                    $driverVersion = '0.36.0'
+                    $zipName = "geckodriver-v$driverVersion-$platform.zip"
+                    $uri = "https://github.com/mozilla/geckodriver/releases/download/v$driverVersion/$zipName"
+                    $record = Save-OfficialDriver $browser $version.ToString() $driverVersion $uri 'geckodriver.exe' $destination
+                    $record.driverVersion = $driverVersion
+                }
             }
-            'edge' {
-                if ($version.Major -lt 79) { throw 'Installed Edge is older than the supported Chromium release.' }
-                $edgeArch = if ($platform -eq 'win64') { 'win64' } else { 'win32' }
-                $build = "$($version.Major).$($version.Minor).$($version.Build)"
-                $latest = Get-OfficialResponse "https://msedgedriver.microsoft.com/LATEST_RELEASE_$($version.Major)_WINDOWS" 100
-                try { $driverVersion = (Wait-Download $latest.Content.ReadAsStringAsync() ([DateTime]::UtcNow + $downloadTimeout)).Trim() }
-                finally { $latest.Dispose() }
-                if ($driverVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $driverVersion -notlike "$build.*") { throw 'Official Edge WebDriver does not match the installed browser build.' }
-                $uri = "https://msedgedriver.microsoft.com/$driverVersion/edgedriver_$edgeArch.zip"
-                $record = Save-OfficialDriver $browser $version.ToString() $driverVersion $uri 'msedgedriver.exe' $destination
-                $record.driverVersion = $driverVersion
-            }
-            'firefox' {
-                if ($version.Major -lt 115) { throw 'Installed Firefox is older than the supported release.' }
-                $driverVersion = '0.36.0'
-                $zipName = "geckodriver-v$driverVersion-$platform.zip"
-                $uri = "https://github.com/mozilla/geckodriver/releases/download/v$driverVersion/$zipName"
-                $record = Save-OfficialDriver $browser $version.ToString() $driverVersion $uri 'geckodriver.exe' $destination
-                $record.driverVersion = $driverVersion
-            }
+            Write-Step ($browser + ' driver installed')
+            $browserPaths[$browser] = $destination
+            $records.Add($record)
+            Save-Results
         }
-        Write-Step ($browser + ' driver installed')
-        $browserPaths[$browser] = $destination
-        $records.Add($record)
-    }
-    if ($records.Count -gt 0) {
-        $detected | Add-Member -NotePropertyName BrowserDriverPaths -NotePropertyValue $browserPaths -Force
-        $temporary = $config + '.tmp'
-        [IO.File]::WriteAllText($temporary, ($detected | ConvertTo-Json -Depth 8), $utf8)
-        Move-Item -LiteralPath $temporary -Destination $config -Force
-        [IO.File]::WriteAllText($manifestPath, (@{schemaVersion=1;architecture=$platform;drivers=$records.ToArray()} | ConvertTo-Json -Depth 8), $utf8)
+        catch {
+            # 1つのブラウザの失敗で残りを取りやめない。検証を終えていないドライバーは残さない。
+            $failed.Add($browser)
+            [Console]::Error.WriteLine($browser + ' driver failed: ' + $_.Exception.Message + ' (line ' + $_.InvocationInfo.ScriptLineNumber + ')')
+            $browserPaths.Remove($browser)
+            $null = $records.Remove($record)
+            # 使用中で消せない場合も、記録だけ残して次のブラウザへ進む。
+            if ($destination -and (Test-Path -LiteralPath $destination)) { Remove-Item -LiteralPath $destination -Force -ErrorAction Continue }
+        }
     }
 }
 finally {
     Remove-Item -LiteralPath $workRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
-
-
+if ($failed.Count -gt 0) { exit 1 }

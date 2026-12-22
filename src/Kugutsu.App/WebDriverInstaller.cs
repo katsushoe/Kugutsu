@@ -52,6 +52,8 @@ internal static class WebDriverInstaller
             WorkingDirectory = paths.BinDirectory,
             Arguments = $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -InstallationRoot \"{paths.RootDirectory}\""
         };
+        // PowerShell 7から起動すると引き継いだモジュールの場所が合わず、5.1の署名確認コマンドを読み込めないため。
+        start.Environment.Remove("PSModulePath");
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, line) => { if (line.Data is not null) { log.Add("I", line.Data); } };
         process.ErrorDataReceived += (_, line) => { if (line.Data is not null) { log.Add("E", line.Data); } };
@@ -61,6 +63,7 @@ internal static class WebDriverInstaller
             return 1;
         }
         log.Add("I", "started " + Path.GetFileName(script));
+        RaisePriority(process, log);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         using var timeout = new CancellationTokenSource(Deadline);
@@ -74,6 +77,17 @@ internal static class WebDriverInstaller
             return 1;
         }
         return process.ExitCode;
+    }
+
+    /// <summary>Keeps the download from starving when other programs use all CPU time.</summary>
+    private static void RaisePriority(Process process, SetupLog log)
+    {
+        // CPU使用率が100%のPCでは、通常の優先度だと約12MBの取得に3分以上かかり時間切れになるため。
+        try { process.PriorityClass = ProcessPriorityClass.AboveNormal; }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            log.Add("W", "priority was not raised: " + error.GetType().Name + ": " + error.Message);
+        }
     }
 
     /// <summary>Collects bounded, timestamped lines and replaces the previous setup log.</summary>
