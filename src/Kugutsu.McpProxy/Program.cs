@@ -8,6 +8,7 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        var priority = StartupPriority.Raise();
         using var logProvider = new StructuredLogProvider(LogComponent.Proxy,
             static line => Console.Error.WriteLine(line), static () => Environment.Exit(1));
         using var loggerFactory = LoggerFactory.Create(builder =>
@@ -32,6 +33,7 @@ internal static class Program
             var serverUrlOverride = ProxyArguments.Parse(args);
             var settings = SettingsLoader.Load(paths, serverUrlOverride);
             logProvider.ApplySettings(settings);
+            priority.Report(logger);
             logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Started);
             using var credential = CredentialLoader.Load();
             logger.WriteEvent(LogLevel.Information, LogEvent.Startup, LogOutcome.Succeeded);
@@ -45,7 +47,7 @@ internal static class Program
             Console.CancelKeyPress += onCancel;
             var wait = ThreadPool.RegisterWaitForSingleObject(request, (_, _) => Stop(), null,
                 Timeout.Infinite, executeOnlyOnce: true);
-            try { await ProxyRelay.RunAsync(settings, credential, loggerFactory, logger, shutdown.Token); }
+            try { await ProxyRelay.RunAsync(settings, credential, loggerFactory, logger, priority, shutdown.Token); }
             catch (OperationCanceledException) when (shutdown.IsCancellationRequested) { }
             finally
             {

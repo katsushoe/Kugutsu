@@ -24,7 +24,7 @@ internal static class ProxyRelay
 
     /// <summary>Runs until stdin closes, cancellation is requested, or recovery cannot continue.</summary>
     public static async Task RunAsync(KugutsuOptions settings, BearerCredential credential,
-        ILoggerFactory loggerFactory, ILogger logger, CancellationToken cancellationToken)
+        ILoggerFactory loggerFactory, ILogger logger, StartupPriority priority, CancellationToken cancellationToken)
     {
         var services = new ServiceCollection();
         services.AddHttpClient("Kugutsu", client =>
@@ -62,7 +62,7 @@ internal static class ProxyRelay
             var input = ForwardInputAsync(stdio, upstream, lifetime, settings.RequestTimeoutSeconds,
                 logger, recovery, requests, session);
             var output = ForwardOutputAsync(upstream, stdio, settings.RequestTimeoutSeconds,
-                lifetime.Token, requests);
+                lifetime.Token, requests, () => priority.Restore(logger));
             var trigger = LogFailureStage.EndOfInput;
             try
             {
@@ -233,7 +233,8 @@ internal static class ProxyRelay
     }
 
     private static async Task ForwardOutputAsync(ITransport input, ITransport output, int timeoutSeconds,
-        CancellationToken token, System.Collections.Concurrent.ConcurrentDictionary<RequestId, byte> requests)
+        CancellationToken token, System.Collections.Concurrent.ConcurrentDictionary<RequestId, byte> requests,
+        Action onSent)
     {
         await foreach (var message in input.MessageReader.ReadAllAsync(token))
         {
@@ -243,6 +244,7 @@ internal static class ProxyRelay
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
             await output.SendMessageAsync(message, deadline.Token);
+            onSent();
         }
     }
 

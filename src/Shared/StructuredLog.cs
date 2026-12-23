@@ -17,7 +17,7 @@ internal enum LogEvent
     OperationCompleted, LockAcquired, LockRenewed, LockReleased, LockExpired,
     SignalRegistered, SignalChanged, SignalRemoved, RequestCancellationRequested,
     EmergencyStopActivated, OperationAdmissionResumed,
-    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail, ShellBindingFailure, StartupStage,
+    ForceUnlockRequested, ForceUnlockCompleted, McpFailureDetail, ShellBindingFailure, StartupStage, PriorityChange,
 }
 
 /// <summary>Operation categories without input values or target names.</summary>

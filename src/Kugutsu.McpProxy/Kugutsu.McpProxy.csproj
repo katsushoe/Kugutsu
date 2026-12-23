@@ -6,11 +6,15 @@
     <OutputPath>../../artifacts/$(Configuration)/bin/</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <!-- 構成を指定しない復元でもコンパイラーを取得できるよう、条件を付けない。通常のビルド出力には影響しない。 -->
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.Core" Version="2.2.0" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../Kugutsu.Contracts/Kugutsu.Contracts.csproj" />
+    <!-- 本体も同じbinへ同名のDLLを出力するため、本体のビルド後に事前コンパイル版で置き換える。 -->
+    <ProjectReference Include="../Kugutsu.App/Kugutsu.App.csproj" ReferenceOutputAssembly="false" Private="false" />
     <Compile Include="../Shared/InstallationPaths.cs" Link="Hosting/InstallationPaths.cs" />
     <Compile Include="../Shared/KugutsuOptions.cs" Link="Hosting/KugutsuOptions.cs" />
     <Compile Include="../Shared/SettingsLoader.cs" Link="Hosting/SettingsLoader.cs" />
@@ -24,5 +28,14 @@
   </ItemGroup>
   <Target Name="CopyDefaultSettings" AfterTargets="Build">
     <Copy SourceFiles="../../config/appsettings.json" DestinationFiles="$(OutputPath)../config/appsettings.json" SkipUnchangedFiles="true" Condition="!Exists('$(OutputPath)../config/appsettings.json')" />
+  </Target>
+  <!-- 起動時のJITコンパイルを省き、CPUの負荷が高いPCでも接続の時間切れを防ぐ。 -->
+  <Target Name="PrecompileRelay" AfterTargets="Build" Condition="'$(Configuration)' == 'Release' and '$(NoBuild)' != 'true'">
+    <PropertyGroup><PrecompiledDirectory>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)precompiled/</PrecompiledDirectory></PropertyGroup>
+    <RemoveDir Directories="$(PrecompiledDirectory)" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(PrecompiledDirectory)" />
+    <ItemGroup><PrecompiledAssembly Include="$(PrecompiledDirectory)*.dll" /></ItemGroup>
+    <Error Condition="'@(PrecompiledAssembly)' == ''" Text="The precompiled relay assemblies are missing." />
+    <Copy SourceFiles="@(PrecompiledAssembly)" DestinationFolder="$(OutputPath)" />
   </Target>
 </Project>

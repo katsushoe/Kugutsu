@@ -18,6 +18,8 @@ Package references are declared in the project `.csproj` files and restored thro
 dotnet list Kugutsu.slnx package --include-transitive
 ```
 
+`src/Kugutsu.McpProxy` sets `PublishReadyToRun`, so restore also downloads Microsoft's Crossgen2 compiler package that matches the SDK. It is used only while building and is not shipped.
+
 ## Update guidance
 
 Update the version in the owning project file, restore the solution, review direct and transitive package changes, and run the applicable build and tests. Keep package purpose and version in this inventory synchronized with the project files. Do not add a package solely to duplicate functionality already provided by the .NET platform or an existing dependency.
