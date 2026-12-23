@@ -6,10 +6,10 @@ Build the application payload in Release configuration, then build the x86 MSI f
 
 ~~~powershell
 dotnet build ..\Kugutsu.slnx -c Release
-dotnet build .\Kugutsu.wixproj -p:PayloadRoot=..\artifacts\Release -p:ProductVersion=1.0.3.13
+dotnet build .\Kugutsu.wixproj -p:PayloadRoot=..\artifacts\Release -p:ProductVersion=1.0.3.14
 ~~~
 
-The build generates bin/installation.json and checks the app, proxy, ConsoleProbe, AloeHost, fixed Aloe dependencies, OCR model files, x86 native libraries, and model license against their versions and SHA-256 values. The MSI project harvests bin, config, and dat into the matching installation folders and creates logs. A missing or modified fixed OCR asset stops the MSI build.
+The build generates bin/installation.json and checks the app, proxy, ConsoleProbe, AloeHost, fixed Aloe dependencies, OCR model files, x86 native libraries, and model license against their versions and SHA-256 values. The MSI project harvests bin, config, and dat into the matching installation folders and creates logs. It leaves out `bin/drivers` and `config/detected-launch-targets.json`, which are generated during installation, so copies left in the build folder are not shipped. A missing or modified fixed OCR asset stops the MSI build.
 
 During installation, Kugutsu detects Windows Terminal, Windows PowerShell, conhost, Firefox, Chrome, and Edge from existing executable paths and writes only found targets to `config/detected-launch-targets.json`. Existing entries in `appsettings.json` take precedence. App Execution Aliases are not treated as installed executables; an undetected target remains unavailable until configured manually.
 
@@ -24,7 +24,7 @@ The setup action downloads drivers only for configured and present browsers: Chr
 Build the MSI first, then create the Burn setup executable:
 
 ~~~powershell
-dotnet build .\installer\KugutsuSetup.wixproj -p:PayloadRoot=..\artifacts\Release -p:RuntimePayloadRoot=..\artifacts\runtime -p:ProductVersion=1.0.3.13
+dotnet build .\installer\KugutsuSetup.wixproj -p:PayloadRoot=..\artifacts\Release -p:RuntimePayloadRoot=..\artifacts\runtime -p:ProductVersion=1.0.3.14
 ~~~
 
 The build reads Microsoft's .NET 10 LTS release metadata and downloads the latest stable x86 Desktop Runtime and ASP.NET Core Runtime installers. It requires HTTPS metadata and download URLs, verifies each file's SHA-512 against Microsoft's release metadata and its valid Microsoft Authenticode signature, and writes `artifacts/runtime/dotnet-runtimes.json`. Both installers are embedded in `artifacts/installers/Kugutsu.Setup.exe`.
@@ -55,7 +55,9 @@ The MSI project uses WiX Toolset SDK 7.0.0. See the [WiX 7 release](https://gith
 インストール時に、対話的にMSIを起動したWindowsユーザーのCredential Managerへ32バイト乱数由来のBearer tokenを作ります。既存資格情報が有効なら値を変更しません。修復・更新・再インストールでも同じ保存先を使い、アンインストールでは削除しません。SYSTEMアカウントによる無人配布ではSYSTEM用に保存されるため、その方式で一般ユーザー用資格情報を作ることはできません。秘密値はコマンドライン、MSIログ、画面、ファイルへ出力しません。
 ## ログオン自動起動
 
-MSIはHKCUのRunキーへKugutsu.exeを登録します。登録はMSIを実行したユーザーに対して行われ、Windowsログオン時にトレイアプリを起動します。別のWindowsユーザーのRunキーは変更しません。アンインストールではMSI管理のRun値を除去します。
+MSIはタスクスケジューラへタスク`Kugutsu`を登録します。登録はMSIを実行したユーザーに対して行われ、そのユーザーのWindowsログオン時に、通常権限でトレイアプリを起動します。アンインストールではタスクを削除します。HKCUのRunキーを使う旧版から更新すると、Run値は除去されます。
+
+自動起動を止めるには、管理者として開いたタスクスケジューラで`Kugutsu`を無効にします。更新・修復では無効の状態を引き継ぎます。旧版をWindowsの「スタートアップ アプリ」で無効にしていた場合、その設定は引き継ぎません。[タスク方式の設計と試験](../docs/adr/0014-logon-task.md)を参照してください。
 
 更新・再インストール・修復・削除時は、Windows Installerが使用中のファイルを調べる前に、対象のMCPプロキシをすべて閉じてから本体を終了させます。MCPクライアントを先に閉じる必要はありません。手動の `Kugutsu.exe --shutdown` は従来どおり本体だけを終了します。
 
