@@ -47,6 +47,8 @@ internal static class Program
             }
             catch (Exception) { return 1; }
         }
+        if (args.Length == 2 && args[0] == "--register-startup-task") { return StartupTask.Register(args[1]); }
+        if (args.Length == 1 && args[0] == "--unregister-startup-task") { return StartupTask.Unregister(); }
         if (args.Length == 1 && args[0] == "--shutdown")
         {
             try { return ShutdownRequest.Run(); }

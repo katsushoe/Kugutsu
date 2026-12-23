@@ -39,6 +39,12 @@
                   ExeCommand="--install-webdrivers" Execute="deferred" Impersonate="yes" Return="ignore" />
     <CustomAction Id="CleanupSetupArtifacts" FileRef="KugutsuExeFile"
                   ExeCommand="--cleanup-setup-artifacts" Execute="deferred" Impersonate="no" Return="check" />
+    <!-- ログオン時の起動。Runキーはエクスプローラーの異常終了で処理されないことがあるため、タスクを使う（ADR 0014）。
+         更新時は既存のタスクを上書きし、利用者が無効にした状態を引き継ぐ。 -->
+    <CustomAction Id="RegisterStartupTask" FileRef="KugutsuExeFile"
+                  ExeCommand="--register-startup-task [UserSID]" Execute="deferred" Impersonate="no" Return="check" />
+    <CustomAction Id="UnregisterStartupTask" FileRef="KugutsuExeFile"
+                  ExeCommand="--unregister-startup-task" Execute="deferred" Impersonate="no" Return="check" />
     <InstallExecuteSequence>
       <Custom Action="RequestKugutsuShutdown" Before="InstallValidate"
               Condition="WIX_UPGRADE_DETECTED OR Installed" />
@@ -46,6 +52,10 @@
       <Custom Action="DetectLaunchTargets" After="EnsureMcpCredential" Condition="NOT REMOVE=&quot;ALL&quot;" />
       <Custom Action="InstallWebDrivers" After="DetectLaunchTargets" Condition="NOT REMOVE=&quot;ALL&quot;" />
       <Custom Action="CleanupSetupArtifacts" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="UnregisterStartupTask" Before="CleanupSetupArtifacts"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <!-- 後続の失敗で登録だけが残らないよう、最後に実行する。 -->
+      <Custom Action="RegisterStartupTask" Before="InstallFinalize" Condition="NOT REMOVE=&quot;ALL&quot;" />
     </InstallExecuteSequence>
 
     <Feature Id="MainFeature" Title="Kugutsu" Level="1">
@@ -53,7 +63,6 @@
       <ComponentGroupRef Id="ConfigPayload" />
       <ComponentGroupRef Id="DataPayload" />
       <ComponentGroupRef Id="LogFolder" />
-      <ComponentGroupRef Id="CurrentUserStartup" />
     </Feature>
   </Package>
 
@@ -82,12 +91,7 @@
     <ComponentGroup Id="DataPayload" Directory="DATDIR">
       <Files Include="$(PayloadRoot)\dat\**" />
     </ComponentGroup>
-    <ComponentGroup Id="CurrentUserStartup" Directory="INSTALLFOLDER">
-      <Component Id="KugutsuLogonStartup" Guid="DDA02479-3327-427A-B610-6B1E235CBDC2">
-        <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
-                       Name="Kugutsu" Type="string" Value="&quot;[BINDIR]Kugutsu.exe&quot;" KeyPath="yes" />
-      </Component>
-    </ComponentGroup>    <ComponentGroup Id="LogFolder">
+    <ComponentGroup Id="LogFolder">
       <Component Id="CreateLogFolder" Directory="LOGSDIR" Guid="FBE87132-20B3-4D99-BDFC-F50B9E90A335">
         <CreateFolder />
       </Component>
