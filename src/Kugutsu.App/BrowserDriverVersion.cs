@@ -20,7 +20,7 @@ internal sealed class BrowserDriverVersion(ILogger<BrowserDriverVersion> logger)
         } };
         process.StartInfo.ArgumentList.Add("--version");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        timeout.CancelAfter(TimeSpan.FromSeconds(10)); // 初回起動は5秒近くかかる場合がある。
         var started = false;
         try
         {

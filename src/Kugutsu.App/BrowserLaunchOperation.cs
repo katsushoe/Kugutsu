@@ -42,8 +42,8 @@ internal sealed partial class BrowserLaunchOperation(KugutsuOptions settings, In
         { throw new WindowReferenceException(ErrorCode.BROWSER_DRIVER_INCOMPATIBLE); }
         var profile = CreateProfile(token);
         var port = ReservePort();
-        var driver = await drivers.LaunchAsync(kind,
-            [$"--port={port}", "--allowed-ips=127.0.0.1", "--log-level=OFF"], token);
+        // --allowed-ipsを付けると全アドレスで待ち受けるため指定しない。省略時の待受はループバックだけになる。
+        var driver = await drivers.LaunchAsync(kind, [$"--port={port}", "--log-level=OFF"], token);
         var transport = new WebDriverTransport(driver, port, applications);
         WebDriverConnection? connection = null;
         var transferred = false;
@@ -129,8 +129,15 @@ internal sealed partial class BrowserLaunchOperation(KugutsuOptions settings, In
 
     private static Version ReadVersion(string path)
     {
+        var version = ReadFileVersion(path);
+        if (version.Build < 0 || version.Revision < 0) { throw new WindowReferenceException(ErrorCode.BROWSER_DRIVER_INCOMPATIBLE); }
+        return version;
+    }
+
+    private static Version ReadFileVersion(string path)
+    {
         var value = FileVersionInfo.GetVersionInfo(path).FileVersion;
-        if (!Version.TryParse(value?.Split(' ')[0], out var version) || version.Build < 0 || version.Revision < 0)
+        if (!Version.TryParse(value?.Split(' ')[0], out var version))
         { throw new WindowReferenceException(ErrorCode.BROWSER_DRIVER_INCOMPATIBLE); }
         return version;
     }

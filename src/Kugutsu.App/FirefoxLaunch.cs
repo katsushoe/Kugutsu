@@ -18,7 +18,8 @@ internal sealed partial class BrowserLaunchOperation
             || target.Arguments.Count != 0
             || !Path.GetFileName(driverLease.Target.ExecutablePath).Equals("geckodriver.exe", StringComparison.OrdinalIgnoreCase))
         { throw Incompatible(); }
-        var browserVersion = ReadVersion(target.ExecutablePath);
+        // Firefoxの版は「157.0」のように2桁または3桁で、Chromiumの4桁形式を要求できない。
+        var browserVersion = ReadFileVersion(target.ExecutablePath);
         var driverVersion = await driverVersions.ReadGeckoAsync(driverLease.Target, token);
         if (browserVersion.Major < 115 || driverVersion != new Version(0, 36, 0)) { throw Incompatible(); }
         var profile = CreateProfile(token);
