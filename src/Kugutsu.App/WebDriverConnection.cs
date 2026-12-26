@@ -15,7 +15,8 @@ internal sealed class WebDriverConnection(BrowserCapabilities capabilities, Appl
     public async ValueTask<bool> TraverseAsync(string handle, int delta, CancellationToken token)
     {
         if (bidiEndpoint is null) { throw new WindowReferenceException(ErrorCode.BROWSER_CAPABILITY_UNSUPPORTED); }
-        return await new BrowserHistoryTraversal(bidiEndpoint, Application, Driver, VerifyConnectionAsync).TraverseAsync(handle, delta, token);
+        return await new BrowserHistoryTraversal(bidiEndpoint, Application, Driver,
+            Capabilities.Kind == BrowserKind.Firefox, VerifyConnectionAsync).TraverseAsync(handle, delta, token);
     }
 
     public ValueTask VerifyConnectionAsync(CancellationToken token)
