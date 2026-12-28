@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -155,6 +157,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
     private System.Threading.Timer? _cleanupTimer;
     private DateOnly _fileDay;
     private volatile LogLevel _minimum = LogLevel.Information;
+    private bool _maintenanceFailed;
     private bool _disposed;
 
     /// <summary>Creates a provider with a diagnostic sink available before settings are loaded.</summary>
@@ -216,7 +219,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
             try { _writer?.Dispose(); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                WriteFailure();
+                WriteFailure(exception);
             }
             finally { _writer = null; }
         }
@@ -263,7 +266,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                WriteFailure();
+                WriteFailure(exception);
             }
         }
     }
@@ -287,6 +290,10 @@ internal sealed class StructuredLogProvider : ILoggerProvider
         CreateFile();
     }
 
+    /// <summary>
+    /// Periodic cleanup. A failure does not stop the process, because the next run retries it and every write
+    /// still enforces the size limit. Only the first failure in a row is reported.
+    /// </summary>
     private void Sweep()
     {
         lock (_gate)
@@ -296,10 +303,13 @@ internal sealed class StructuredLogProvider : ILoggerProvider
             {
                 using var lease = _retention.Acquire();
                 _retention.Prune(0);
+                _maintenanceFailed = false;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                WriteFailure();
+                if (_maintenanceFailed) { return; }
+                _maintenanceFailed = true;
+                ReportToEventLog(EventLogEntryType.Warning, "Log cleanup failed. The process keeps running and retries.", exception);
             }
         }
     }
@@ -313,11 +323,33 @@ internal sealed class StructuredLogProvider : ILoggerProvider
         }
     }
 
-    private void WriteFailure([CallerLineNumber] int sourceLine = 0)
+    /// <summary>
+    /// Records a log failure outside the log files. Uses the source that .NET registers, so no setup is needed.
+    /// The entry holds fixed text, a category and the result code, never exception text or paths.
+    /// </summary>
+    private void ReportToEventLog(EventLogEntryType type, string message, Exception exception,
+        [CallerLineNumber] int sourceLine = 0)
+    {
+        var reason = exception is LogLeaseTimeoutException ? "LeaseTimeout" : AuditLog.Classify(exception).ToString();
+        var text = string.Create(CultureInfo.InvariantCulture,
+            $"Kugutsu: {message} component={_component} reason={reason} hresult=0x{exception.HResult:X8} source=StructuredLog.cs:{sourceLine}");
+        try { EventLog.WriteEntry(".NET Runtime", text, type, 1000); }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception
+            or System.Security.SecurityException or ArgumentException)
+        {
+            // Reporting is best effort. It must not stop the cleanup timer or hide the original failure.
+        }
+    }
+
+    private void WriteFailure(Exception exception, [CallerLineNumber] int sourceLine = 0)
     {
         var failure = new SafeLogEntry(LogEvent.LogWriteFailure, LogOutcome.Failed,
             null, null, null, null, LogError.LogWriteFailed, "StructuredLog.cs", sourceLine);
-        try { EmitFallback(Serialize(LogLevel.Critical, failure)); }
+        try
+        {
+            ReportToEventLog(EventLogEntryType.Error, "Log write failed. The process exits with code 1.", exception, sourceLine);
+            EmitFallback(Serialize(LogLevel.Critical, failure));
+        }
         finally { _onWriteFailure(); }
     }
 

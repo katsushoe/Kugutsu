@@ -23,6 +23,7 @@ internal sealed partial class BrowserLaunchOperation
         var driverVersion = await driverVersions.ReadGeckoAsync(driverLease.Target, token);
         if (browserVersion.Major < 115 || driverVersion != new Version(0, 36, 0)) { throw Incompatible(); }
         var profile = CreateProfile(token);
+        await firefoxSeed.ApplyAsync(profile, target.ExecutablePath, token);
         var port = ReservePort();
         var driver = await drivers.LaunchAsync(BrowserKind.Firefox,
             ["--host", "127.0.0.1", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture), "--log", "fatal"], token);

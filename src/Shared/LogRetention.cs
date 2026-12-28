@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace Kugutsu.Hosting;
 
+/// <summary>Another log writer held the directory lease for the whole wait.</summary>
+internal sealed class LogLeaseTimeoutException() : IOException("The log directory lease timed out.");
+
 /// <summary>Coordinates file rotation and retention across log writers in the same directory.</summary>
 internal sealed class LogRetention
 {
@@ -58,7 +61,7 @@ internal sealed class LogRetention
             {
                 if (Stopwatch.GetElapsedTime(started) >= LeaseTimeout)
                 {
-                    throw new IOException("The log directory lease timed out.");
+                    throw new LogLeaseTimeoutException();
                 }
                 Thread.Sleep(25);
             }

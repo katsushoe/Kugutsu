@@ -10,7 +10,8 @@ namespace Kugutsu.App;
 /// <summary>許可済みChromiumブラウザと専用WebDriverを新しいプロファイルで起動する。</summary>
 internal sealed partial class BrowserLaunchOperation(KugutsuOptions settings, InstallationPaths paths,
     LaunchTargetRegistry targets, BrowserDriverFiles drivers, ApplicationReferenceRegistry applications,
-    ManagedProcessTree tree, BrowserSessionRegistry sessions, BrowserDriverVersion driverVersions)
+    ManagedProcessTree tree, BrowserSessionRegistry sessions, BrowserDriverVersion driverVersions,
+    FirefoxProfileSeed firefoxSeed)
 {
     internal OperationDefinition Definition() => new("browser.launch", ArgumentSchema.Object([
         new("browser", ArgumentSchema.String(7, 4, ["chrome", "edge", "firefox"])),
@@ -160,7 +161,7 @@ internal sealed partial class BrowserLaunchOperation(KugutsuOptions settings, In
         return profile;
     }
 
-    private static void EnsureNormalDirectory(string path)
+    internal static void EnsureNormalDirectory(string path)
     {
         string? current = path;
         while (current is not null)
