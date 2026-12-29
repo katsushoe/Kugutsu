@@ -12,7 +12,7 @@ internal interface IHistoryBrowserConnection
 
 /// <summary>所有PIDへ限定したBiDi接続で履歴移動と対象コンテキストの完了通知を待つ。</summary>
 internal sealed class BrowserHistoryTraversal(Uri endpoint, ApplicationReference browser, ApplicationReference driver,
-    Func<CancellationToken, ValueTask> verify)
+    bool responseCompletes, Func<CancellationToken, ValueTask> verify)
 {
     internal async ValueTask<bool> TraverseAsync(string handle, int delta, CancellationToken token)
     {
@@ -27,14 +27,18 @@ internal sealed class BrowserHistoryTraversal(Uri endpoint, ApplicationReference
             await socket.ConnectAsync(endpoint, timeout.Token);
             await SendAsync(socket, new { id = 1, method = "session.subscribe", @params = new
             {
-                events = new[] { "browsingContext.historyUpdated", "browsingContext.fragmentNavigated", "browsingContext.domContentLoaded" },
+                // 戻る／進むキャッシュから復元した文書はdomContentLoadedを発行しないため、navigationCommittedも待つ。
+                events = new[] { "browsingContext.historyUpdated", "browsingContext.fragmentNavigated",
+                    "browsingContext.domContentLoaded", "browsingContext.navigationCommitted" },
                 contexts = new[] { handle }
             } }, timeout.Token);
             await WaitSubscribeAsync(socket, timeout.Token);
             var startedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             await SendAsync(socket, new { id = 2, method = "browsingContext.traverseHistory", @params = new { context = handle, delta } }, timeout.Token);
             var acknowledged = false;
-            var completed = false;
+            // Firefoxは履歴位置の更新後に成功応答を返し、キャッシュ復元と同一文書内の移動では完了通知を送らない。
+            var completed = responseCompletes;
+            var notified = false;
             for (var index = 0; index < 1024; index++)
             {
                 var message = await ReadAsync(socket, timeout.Token);
@@ -44,6 +48,14 @@ internal sealed class BrowserHistoryTraversal(Uri endpoint, ApplicationReference
                     if (type == "error")
                     {
                         if (String(message, "error") == "no such history entry") { return false; }
+                        // Firefoxは履歴位置の更新を約1秒しか待たずtimeoutを返すが、移動は続くため完了通知を待つ。
+                        if (responseCompletes && String(message, "error") == "timeout")
+                        {
+                            acknowledged = true;
+                            completed = notified;
+                            if (completed) { await VerifyAsync(timeout.Token); return true; }
+                            continue;
+                        }
                         throw ProtocolError(String(message, "error"));
                     }
                     if (type != "success") { throw Lost(); }
@@ -53,8 +65,9 @@ internal sealed class BrowserHistoryTraversal(Uri endpoint, ApplicationReference
                     && parameters.ValueKind == JsonValueKind.Object && String(parameters, "context") == handle
                     && parameters.TryGetProperty("timestamp", out var timestamp) && timestamp.ValueKind == JsonValueKind.Number
                     && timestamp.TryGetInt64(out var milliseconds) && milliseconds >= startedAt
-                    && String(message, "method") is "browsingContext.historyUpdated" or "browsingContext.fragmentNavigated" or "browsingContext.domContentLoaded")
-                { completed = true; }
+                    && String(message, "method") is "browsingContext.historyUpdated" or "browsingContext.fragmentNavigated"
+                        or "browsingContext.domContentLoaded" or "browsingContext.navigationCommitted")
+                { completed = notified = true; }
                 if (acknowledged && completed) { await VerifyAsync(timeout.Token); return true; }
             }
             throw Lost();

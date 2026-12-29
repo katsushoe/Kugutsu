@@ -102,6 +102,8 @@ internal static class HttpHost
                 services.GetRequiredService<ApplicationReferenceRegistry>()));
         });
         builder.Services.AddSingleton<BrowserLaunchOperation>();
+        builder.Services.AddSingleton<FirefoxProfileSeed>();
+        builder.Services.AddHostedService<FirefoxProfileSeedService>();
         builder.Services.AddSingleton<BrowserDriverVersion>();
         builder.Services.AddSingleton<BrowserNavigationOperations>();
         builder.Services.AddSingleton<BrowserOperationGate>();
