@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>操作テスト | Kugutsu Tab Link</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.65 "Yu Gothic UI",sans-serif;color:#162f43;background:#f1f6f8}
+header{display:flex;gap:14px;align-items:center;padding:20px 6%;background:#102f43;color:white;font-size:21px;font-weight:700}
+svg{width:38px;height:38px}
+main{width:min(660px,90%);margin:6vh auto 28px}
+small{color:#116e68;font:700 14px/1.4 "Segoe UI",sans-serif;letter-spacing:2px}
+h1{font-size:clamp(28px,4vw,38px);margin:4px 0 6px;line-height:1.4}
+p{margin:0 0 22px;color:#435d70}
+section{padding:clamp(18px,4vw,32px);background:white;border:1px solid #ccdbe1;border-radius:18px;box-shadow:0 8px 24px #17354b0a}
+label,strong{font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin:10px 0 24px}
+input,button{font:inherit;border-radius:9px;padding:11px 18px}
+input{border:1px solid #79919f;flex:1;min-width:0;width:100%;flex-basis:180px}
+button{background:#08665f;color:white;border:0;font-weight:700;cursor:pointer}
+button:hover{background:#074b49}
+.result{border-radius:12px;background:#eaf1f5;padding:20px 24px}
+.done{background:#d9f5eb;color:#07554e}
+output{display:block;overflow-wrap:anywhere;font-size:26px;font-weight:700}
+footer{font-size:15px;margin:20px 0;color:#455e70}
+a{color:#08665f}
+</style>
+</head>
+<body>
+<header><svg viewBox="0 0 40 40" fill="none" stroke-width="3" aria-hidden="true"><rect x="3" y="5" width="25" height="20" rx="4" stroke="#8ce4d0"/><rect x="13" y="15" width="24" height="20" rx="4" fill="#102f43" stroke="white"/><path d="M19 25l4 4 8-9" stroke="#8ce4d0"/></svg>Kugutsu Tab Link</header>
+<main>
+<small>BACKGROUND TAB TEST</small>
+<h1 id="title">タブ操作テスト</h1>
+<p>このページを拡張機能で許可したら、別のタブに移ってください。<br>AIからの入力とクリックが成功すると、下の結果が変わります。</p>
+<section>
+<label for="message">テスト用のメッセージ</label>
+<div class="row"><input id="message" maxlength="60" autocomplete="off" placeholder="例　確認できました"><button id="apply" type="button">反映する</button></div>
+<div class="result"><strong>操作結果</strong><output id="result" for="message" aria-live="polite">操作待ち</output></div>
+</section>
+<footer>このページは入力を保存・送信しません。テスト用の文字だけを使ってください。<br>拡張機能で読み取った内容は接続先のAIに渡ります。<a href="privacy.html">プライバシーポリシー</a></footer>
+</main>
+<script>
+const input=document.querySelector('#message');
+const result=document.querySelector('#result');
+document.querySelector('#apply').addEventListener('click',()=>{
+  const message=input.value.trim();
+  result.parentElement.classList.toggle('done',!!message);
+  result.textContent=message ? '反映済み　'+message : '操作待ち';
+});
+</script>
+</body>
+</html>
