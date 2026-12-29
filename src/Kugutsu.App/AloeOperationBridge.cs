@@ -7,7 +7,7 @@ namespace Kugutsu.App;
 /// <summary>Each private host call uses the existing operation schema and its parent-owned identity.</summary>
 internal sealed class AloeOperationBridge(OperationDispatcher dispatcher, KugutsuOptions settings, OperationRequestQueue queue)
 {
-    internal async ValueTask<JsonElement?> ExecuteAsync(string name, string arguments, OperationExecutionContext context,
+    internal async ValueTask<string> ExecuteAsync(string name, string arguments, OperationExecutionContext context,
         CancellationToken token)
     {
         if (context.OwnerId == Guid.Empty || arguments.Length > 65536) { throw new WindowReferenceException(ErrorCode.INVALID_ARGUMENT); }
@@ -48,13 +48,16 @@ internal sealed class AloeOperationBridge(OperationDispatcher dispatcher, Kuguts
             var result = await dispatcher.ExecuteAsync(operation, deadline.Token, context);
             deadline.Token.ThrowIfCancellationRequested();
             if (context.LockId is { } currentLock) { queue.VerifySignalLock(context.OwnerId, currentLock); }
-            if (signalHelper is null || result is not { } signalResult) { return result; }
-            return JsonSerializer.SerializeToElement(signalHelper switch
+            // execute_operation returns JSON. Signal helpers return native Aloe strings.
+            if (signalHelper is null) { return result?.GetRawText() ?? "null"; }
+            if (result is not { } signalResult) { throw new WindowReferenceException(ErrorCode.ALOE_RUNTIME_ERROR); }
+            return signalHelper switch
             {
                 "register_signal" => signalResult.GetProperty("signalId").GetString(),
                 "wait_for_signal" => signalResult.GetProperty("status").GetString(),
-                _ => "unregistered"
-            });
+                "unregister_signal" => "unregistered",
+                _ => null
+            } ?? throw new WindowReferenceException(ErrorCode.ALOE_RUNTIME_ERROR);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { throw new WindowReferenceException(ErrorCode.TIMEOUT); }

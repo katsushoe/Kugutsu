@@ -31,17 +31,18 @@ wait_for_signal の結果を文字列比較してtimeout時の分岐を書けま
 
 ~~~aloe
 function main(args: string[]): int {
-    var conditionJson = "{...}";
+    var conditionJson = "{\"kind\":\"window.opened\",\"processName\":\"notepad\",\"titleContains\":\"KugutsuSignalTest\"}";
     var signalId = register_signal(conditionJson, "60");
     var result = wait_for_signal(signalId, "1000");
+    var released = unregister_signal(signalId);
     if (result == "timeout") {
-        unregister_signal(signalId);
+        return 1;
     }
     return 0;
 }
 ~~~
 
-この条件JSON部分は対象に合う有効なシグナル条件へ置き換えてください。上記プログラムは構文・実行を個別に確認していません。
+この例では、タイトルにKugutsuSignalTestを含むメモ帳の新規ウィンドウを1秒間待ちます。成立時と時間切れのどちらでも解除します。解除の戻り値は変数で受けてください。mainの戻り値はAloe内の値で、MCPの要求状態は時間切れを正常に処理した場合もsucceededです。
 
 一般のreadLine、print、sleepは使えません。プリリュードの内部readLineは固定関数フレームからの私有RPCに限り、コンソール入力を読みません。命令観測の無効化と並行tickも拒否します。
 
@@ -52,4 +53,4 @@ function main(args: string[]): int {
 - get_requestの最終dataには実行完了、コンパイル命令数・実行命令数・最終命令位置・ホスト呼出し数を返します。アプリ内処理の業務完了を保証しません。
 - コンパイル失敗はALOE_COMPILE_ERRORとstage:compile、VM失敗はALOE_RUNTIME_ERROR、欠落・不一致の依存はALOE_UNAVAILABLEです。ソースや任意の例外本文を診断・ログへ含めません。
 
-全体ビルドを確認しました。例の実行、MCPの実機受付、取消、上限到達、AIクライアント間の実機互換は未検証です。
+2026-12-29に開発版1.0.5.4でシグナルの例をMCP経由で実行し、時間切れ後の解除を確認しました。別の試験では専用画面の存在を条件に成立時の解除も確認しました。実行中の取消、ロック失効、命令数とホスト呼出し数の上限も確認しました。AIクライアント間の互換性は未検証です。

@@ -4,7 +4,7 @@
     <OutputName>Kugutsu</OutputName>
     <OutputPath>$(MSBuildThisFileDirectory)..\artifacts\installers\</OutputPath>
     <PayloadRoot Condition="'$(PayloadRoot)' == ''">$(MSBuildThisFileDirectory)..\artifacts\Release</PayloadRoot>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.5.3</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.5.4</ProductVersion>
     <InstallerPlatform>x86</InstallerPlatform>
     <!-- AllowSameVersionUpgradesで同じ版の再ビルドを置き換えるため、ICE61を意図的に除外する -->
     <SuppressIces>ICE61</SuppressIces>
@@ -33,6 +33,8 @@
   </Target>
   <Target Name="GenerateInstallationManifest" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(PayloadRoot)\bin\Kugutsu.exe')" Text="PayloadRoot must point to a built Kugutsu layout containing bin, config, and dat." />
+    <!-- Product.wxsの除外指定は、対象フォルダーがないとWIX8601で失敗する。新しい環境のために空で用意する。 -->
+    <MakeDir Directories="$(PayloadRoot)\bin\drivers" />
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\scripts\New-InstallationManifest.ps1&quot; -BinDirectory &quot;$(PayloadRoot)\bin&quot;" />
   </Target>
 </Project>

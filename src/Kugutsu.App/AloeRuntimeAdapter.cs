@@ -40,10 +40,9 @@ internal sealed class AloeRuntimeAdapter(KugutsuOptions settings, AloeOperationB
                 if (calls >= settings.MaxBatchOperations)
                 { throw new WindowReferenceException(ErrorCode.ALOE_LIMIT_EXCEEDED,
                     JsonSerializer.SerializeToElement(new { stage = "host_call", hostCallIndex = calls, hostCallCount = calls })); }
-                var result = await bridge.ExecuteAsync(response.GetProperty("name").GetString()!, response.GetProperty("args").GetString()!,
+                var data = await bridge.ExecuteAsync(response.GetProperty("name").GetString()!, response.GetProperty("args").GetString()!,
                     context, deadline.Token);
                 calls++;
-                var data = result?.GetRawText() ?? "null";
                 if (System.Text.Encoding.UTF8.GetByteCount(data) > AloeWire.MaximumFrameBytes - 4096)
                 { throw new WindowReferenceException(ErrorCode.ALOE_LIMIT_EXCEEDED,
                     JsonSerializer.SerializeToElement(new { stage = "host_result", hostCallIndex = calls - 1, hostCallCount = calls })); }
