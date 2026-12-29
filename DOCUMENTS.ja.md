@@ -6,6 +6,8 @@
 
 ## はじめに
 
+開発版の[Kugutsu Tab Linkの操作手順](docs/chrome-extension.md)、[プライバシーポリシー](docs/chrome-privacy.md)、[設計判断](docs/adr/0015-chrome-extension.md)を参照できます。
+
 | 文書 | 読者 | 用途 |
 | --- | --- | --- |
 | [README.ja.md](README.ja.md) | 利用者・開発者 | 製品概要、インストール、最短起動手順 |

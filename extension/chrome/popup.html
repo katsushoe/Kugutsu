@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>Kugutsu Tab Link</title>
+<link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon128.png" width="30" height="30" alt="">Kugutsu Tab Link</header>
+<main>
+<div id="status" role="status">確認中…</div>
+<h1 id="site"></h1>
+<p>このページの本文を、Kugutsu に接続中の AI クライアントに共有します。移動・再読み込みで解除されます。</p>
+<label><input type="checkbox" id="write">入力・クリックも許可する</label>
+<p id="warning" hidden>送信や購入につながる操作も可能になります。信頼できるページでのみ許可してください。</p>
+<button id="allow" disabled>このページの読み取りを許可</button>
+<button id="stop" hidden>このページの許可を解除</button>
+<p id="error" role="alert" hidden></p>
+</main>
+<footer><span id="count"></span><button id="stopAll" disabled>すべて解除</button></footer>
+<script src="popup.js"></script></body></html>

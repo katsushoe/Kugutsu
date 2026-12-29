@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Kugutsu Tab Link",
+  "version": "0.1.0",
+  "minimum_chrome_version": "106",
+  "description": "Allow the Kugutsu Windows app to read or interact with pages you choose, without switching tabs.",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Kugutsu Tab Link" },
+  "icons": { "16": "icon16.png", "128": "icon128.png" }
+}

@@ -37,6 +37,7 @@ function Get-FileRecord([string]$relativePath, [string]$component, [string]$role
 
 $components = @(
     @{ Name = 'Kugutsu'; Assembly = 'Kugutsu.dll'; AppHost = 'Kugutsu.exe' },
+    @{ Name = 'Kugutsu.ChromeHost'; Assembly = 'Kugutsu.ChromeHost.dll'; AppHost = 'Kugutsu.ChromeHost.exe' },
     @{ Name = 'Kugutsu.McpProxy'; Assembly = 'Kugutsu.McpProxy.dll'; AppHost = 'Kugutsu.McpProxy.exe' },
     @{ Name = 'Kugutsu.ConsoleProbe'; Assembly = 'Kugutsu.ConsoleProbe.dll'; AppHost = 'Kugutsu.ConsoleProbe.exe' },
     @{ Name = 'Kugutsu.AloeHost'; Assembly = 'Kugutsu.AloeHost.dll'; AppHost = 'Kugutsu.AloeHost.exe' }

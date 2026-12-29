@@ -4,7 +4,7 @@
     <OutputName>Kugutsu</OutputName>
     <OutputPath>$(MSBuildThisFileDirectory)..\artifacts\installers\</OutputPath>
     <PayloadRoot Condition="'$(PayloadRoot)' == ''">$(MSBuildThisFileDirectory)..\artifacts\Release</PayloadRoot>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.3.16</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">1.0.4.0</ProductVersion>
     <InstallerPlatform>x86</InstallerPlatform>
     <!-- AllowSameVersionUpgradesで同じ版の再ビルドを置き換えるため、ICE61を意図的に除外する -->
     <SuppressIces>ICE61</SuppressIces>
@@ -15,10 +15,17 @@
 
   <!-- BeforeTargets="Build"ではBuildの依存ターゲット（MSI作成）の後に動き、前回の一覧が収録されるため、BeforeBuildの前に実行する。 -->
   <Target Name="BuildShutdownHelper" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(ChromeExtensionId)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(ChromeExtensionId)', '\A[a-p]{32}\z'))" Text="ChromeExtensionId must be a 32-character Chrome Web Store ID (a-p)." />
+    <PropertyGroup Condition="'$(ChromeExtensionId)' != ''">
+      <DefineConstants>$(DefineConstants);ChromeHostManifest=$(IntermediateOutputPath)kugutsu.chrome.json</DefineConstants>
+    </PropertyGroup>
     <PropertyGroup>
       <DefineConstants>$(DefineConstants);ShutdownHelperPath=$(IntermediateOutputPath)ShutdownBeforeUpdate.exe</DefineConstants>
     </PropertyGroup>
     <MakeDir Directories="$(IntermediateOutputPath)" />
+    <WriteLinesToFile Condition="'$(ChromeExtensionId)' != ''" File="$(IntermediateOutputPath)kugutsu.chrome.json"
+      Lines='{ "name":"com.akatsukisoft.kugutsu", "description":"Kugutsu Tab Link", "path":"Kugutsu.ChromeHost.exe", "type":"stdio", "allowed_origins":["chrome-extension://$(ChromeExtensionId)/"] }'
+      Overwrite="true" />
     <Exec Command="&quot;$(SystemRoot)\Microsoft.NET\Framework\v4.0.30319\csc.exe&quot; /nologo /target:winexe /platform:x86 /optimize+ /out:&quot;$(IntermediateOutputPath)ShutdownBeforeUpdate.exe&quot; ShutdownBeforeUpdate.cs ..\src\Shared\ShutdownSignals.cs" />
     <ItemGroup>
       <FileWrites Include="$(IntermediateOutputPath)ShutdownBeforeUpdate.exe" />

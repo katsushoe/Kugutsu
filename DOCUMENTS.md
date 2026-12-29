@@ -15,6 +15,8 @@ This page is the public entry point for maintained Kugutsu documentation. The Ja
 
 ## Product reference
 
+The development build includes [Kugutsu Tab Link](docs/chrome-extension.md). See its [privacy policy](docs/chrome-privacy.md) and [design decision](docs/adr/0015-chrome-extension.md).
+
 | Document | Purpose |
 | --- | --- |
 | [SPECIFICATION.md](SPECIFICATION.md) | Detailed product, configuration, protocol, and operation specification (Japanese) |

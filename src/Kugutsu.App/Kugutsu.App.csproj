@@ -16,6 +16,8 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <ProjectReference Include="../Kugutsu.Contracts/Kugutsu.Contracts.csproj" />
+    <ProjectReference Include="../Kugutsu.ChromeHost/Kugutsu.ChromeHost.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../Shared/ChromeWire.cs" Link="Hosting/ChromeWire.cs" />
     <ProjectReference Include="../Kugutsu.ConsoleProbe/Kugutsu.ConsoleProbe.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Kugutsu.AloeHost/Kugutsu.AloeHost.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../Shared/AloeDependencies.cs" Link="Hosting/AloeDependencies.cs" />

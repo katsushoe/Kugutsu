@@ -91,6 +91,8 @@ internal static class HttpHost
         builder.Services.AddSingleton<ConsoleAssociationProbe>();
         builder.Services.AddSingleton<PowerShellLaunchOperation>();
         builder.Services.AddSingleton<BrowserDefaults>();
+        builder.Services.AddSingleton<ChromeBridge>();
+        builder.Services.AddHostedService(services => services.GetRequiredService<ChromeBridge>());
         builder.Services.AddSingleton<BrowserDiscovery>();
         builder.Services.AddSingleton<BrowserSessionRegistry>();
         builder.Services.AddSingleton(services =>
@@ -167,6 +169,7 @@ internal static class HttpHost
             services.GetRequiredService<ShellInputOperations>().PowerShellDefinition(),
             services.GetRequiredService<ShellExitOperations>().PowerShellDefinition(),
             services.GetRequiredService<BrowserDefaults>().Definition(),
+            .. services.GetRequiredService<ChromeBridge>().Definitions(),
             services.GetRequiredService<BrowserDiscovery>().Definition(),
             services.GetRequiredService<BrowserLaunchOperation>().Definition(),
             services.GetRequiredService<BrowserNavigationOperations>().NavigateDefinition(),

@@ -182,7 +182,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - MCPツール一覧は次のとおりです。全ツールは認証済み要求のみを受理し、共通応答形式は本節の後半に定めます。
 - P02-04では`get_version`だけを公開します。引数なしで即時応答し、操作バッファ・要求ID・MCPロックを必要としません。認証・Host／Origin検証はHTTPホストの全要求向け処理を適用します。2026-12-29に導入版のget_versionで1.0.3.16+902df907953c21bfaa1efe8a0be86c93f18c131dを確認。
-- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の製品版は1.0.3.16です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
+- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の開発版は1.0.4.0です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
 - SDKのCallToolResultへ共通応答を変換し、structuredContentとcontent内のJSONテキストを一致させます。isErrorはfalseです。版情報を設定ファイルから上書きせず、ツール呼出しでディスク・資格情報の再読込みやウィンドウ操作を行いません。
 
 | MCPツール | 用途 | 主な入力 | 返却内容・動作 |
@@ -722,6 +722,10 @@ otepad.exe）のAPP_INSTANCE_UNRESOLVEDを確認（引き継がれたメモ帳�
 
 - P16-10 installation_lifecycle：appsettings.jsonと資格情報を更新・削除後も保持し、製品ファイルとRun登録を削除。生成済みドライバー・検出情報を清掃し、共有ランタイムとログを維持します。2026-10-14にBurnセットアップ1.0.1をE:\Kugutsuへ導入し、MSIログ成功・アプリ版1.0.1.0・HKCU Run登録を確認。2026-11-27に管理者権限のMSI 1.0.2で1.0.1からのMajorUpgradeが成功（権限なしの無人実行はエラー1730で失敗）。2026-11-29にBurnセットアップ1.0.2の無人実行で、セットアップ1.0.1の登録置換、アンインストール、再インストールが終了コード0で成功。いずれもappsettings.jsonの内容（SHA-256）と資格情報の作成日時が変わらず、アンインストール後は製品ファイル・Run登録・アンインストール情報が消え、appsettings.jsonとログだけが残り、再インストールで起動対象検出とドライバーを再生成することを確認。同じ版の再ビルドは製品コードだけが変わり、2件の製品が並んで登録される問題があったため、2026-11-29にMajorUpgradeへAllowSameVersionUpgradesを設定（ICE61は意図的に除外）。同じ版の旧製品が置き換えられて1件だけになり、設定・資格情報・生成物が残ることを実機で確認。修正前のMSIと並んで登録された状態で一方を削除すると、生成済みドライバーと検出情報が消える（再インストールで再生成される）。この状態は修正後のビルドからは発生しない。2026-12-14、検証VM（Windows 11 Pro 26200、スナップショット復元直後）で1.0.3.4のMSIによる1.0.3.0からの更新が終了コード1603で失敗し、製品が何も残らなかった。WebDriver導入のカスタムアクションが8分の上限で打ち切られたことが原因で、旧版の削除が既定のInstallValidate直後で別トランザクションだったため旧版も戻らなかった。同じVMで導入スクリプトを単独実行すると29秒で完了し、失敗時は他のカスタムアクションも遅かったため、復元直後のVM負荷による遅延と推測（未確認）。a92f812でWebDriver導入の失敗を無視して経過をlogs/webdriver-setup.logへ残し、各取得を本文込み3分で打ち切り、旧版の削除をInstallInitialize直後へ移した。同日、同じ条件で修正版MSI（版番号1.0.3.4）による1.0.3.0からの更新が終了コード0で成功。appsettings.jsonのSHA-256は不変、アンインストール情報は1件、get_versionは新版を返し、powershell.launchは3/3成功（入力確認済み）、ShellBindingFailureは0件。ChromeDriverとEdgeDriverを導入できたが、導入に418秒かかり（PowerShellの起動・準備に約5分、ChromeDriverの署名確認に88秒）、8分の上限に近い。更新失敗時に旧版へ戻ることは未検証。
 
+
+### 8.5. Chrome拡張による許可済みページの操作
+
+- P17-01 Kugutsu Tab Link：Kugutsu 1.0.4.0開発版では、[ADR 0015](docs/adr/0015-chrome-extension.md)に従い、Kugutsu Tab Linkの許可済みページを扱う。操作名は `chrome.list`、`chrome.read`、`chrome.fill`、`chrome.click`。引数、上限、応答、失効条件は[操作仕様](docs/chrome-extension.md)を参照。操作対象は拡張の許可ごとに割り当てられるUUIDで指定し、専用WebDriverセッションから分離する。2026-12-29にChrome for Testingで製品の操作ディスパッチャーとNative Messagingホストを使い、非アクティブタブの読み取り・入力・クリックと権限解除を確認。ストア発行IDを登録したMSIと導入後のMCP経由の確認は未実施。
 
 ## 9. 参照
 

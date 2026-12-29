@@ -10,6 +10,8 @@ Use `execute_operation` for one operation and `submit_batch` for a JSON operatio
 
 ## Tool groups
 
+The optional [Kugutsu Tab Link extension](docs/chrome-extension.md) in the development build adds four operations. Call `chrome.list` with empty arguments, match the popup ID prefix to a unique tabId, then use `chrome.read`, `chrome.fill`, or `chrome.click` with that tabId and a unique CSS selector. Fill also requires text. Both mutations require write permission. WebDriver IDs are separate.
+
 | Group | Examples | Reference |
 | --- | --- | --- |
 | Connection and discovery | `get_version`, `list_windows`, `ui.list_drivers` | [SPECIFICATION.md](SPECIFICATION.md) |

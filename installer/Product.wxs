@@ -68,11 +68,19 @@
 
   <Fragment>
     <ComponentGroup Id="BinPayload" Directory="BINDIR">
+      <?ifdef ChromeHostManifest?>
+      <Component Id="ChromeNativeMessaging" Guid="E2857264-3BF4-4A8F-B56D-842819715054">
+        <File Id="ChromeNativeManifest" Source="$(var.ChromeHostManifest)" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Google\Chrome\NativeMessagingHosts\com.akatsukisoft.kugutsu"
+                       Type="string" Value="[#ChromeNativeManifest]" />
+      </Component>
+      <?endif?>
       <Component Id="KugutsuAppHostComponent" Guid="594B7B19-FDD5-4E3D-B886-F4E53D0A4D15">
         <File Id="KugutsuExeFile" Source="$(PayloadRoot)\bin\Kugutsu.exe" KeyPath="yes" />
       </Component>
       <Files Include="$(PayloadRoot)\bin\**">
         <Exclude Files="$(PayloadRoot)\bin\Kugutsu.exe" />
+        <Exclude Files="$(PayloadRoot)\bin\kugutsu.chrome.json" />
         <Exclude Files="$(PayloadRoot)\bin\**\*.pdb" />
         <!-- インストール時に作るファイル。ビルド用フォルダーに残った古いものを配布しない。 -->
         <Exclude Files="$(PayloadRoot)\bin\drivers\**" />

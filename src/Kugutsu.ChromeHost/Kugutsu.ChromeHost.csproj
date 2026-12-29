@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <OutputPath>../../artifacts/$(Configuration)/bin/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ChromeWire.cs" Link="Hosting/ChromeWire.cs" />
+    <Compile Include="../Shared/ShutdownSignals.cs" Link="Hosting/ShutdownSignals.cs" />
+  </ItemGroup>
+</Project>

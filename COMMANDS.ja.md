@@ -10,6 +10,8 @@
 
 ## ツールの分類
 
+開発版の [Kugutsu Tab Link](docs/chrome-extension.md) は、許可済みページを対象に `chrome.list`、`chrome.read`、`chrome.fill`、`chrome.click` を提供します。既存の専用ブラウザーのIDとは互換性がありません。
+
 | 分類 | 例 | 詳細 |
 | --- | --- | --- |
 | 接続と探索 | `get_version`、`list_windows`、`ui.list_drivers` | [SPECIFICATION.md](SPECIFICATION.md) |

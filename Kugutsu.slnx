@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Kugutsu.App/Kugutsu.App.csproj" />
+    <Project Path="src/Kugutsu.ChromeHost/Kugutsu.ChromeHost.csproj" />
     <Project Path="src/Kugutsu.McpProxy/Kugutsu.McpProxy.csproj" />
     <Project Path="src/Kugutsu.Contracts/Kugutsu.Contracts.csproj" />
     <Project Path="src/Kugutsu.ConsoleProbe/Kugutsu.ConsoleProbe.csproj" />
