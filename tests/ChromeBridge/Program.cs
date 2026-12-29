@@ -13,8 +13,10 @@ internal sealed class WindowReferenceException(ErrorCode code) : Exception
 }
 internal static class Program
 {
-    private static async Task Main()
+    private static async Task Main(string[] args)
     {
+        await TargetLeaseTests.RunAsync();
+        if (args is ["--leases-only"]) { return; }
         foreach (int size in new[] { -1, 0, 262145 })
         {
             using var input = new MemoryStream(BitConverter.GetBytes(size));
@@ -25,6 +27,7 @@ internal static class Program
         await service.StartAsync(default);
         ThreadPool.SetMinThreads(12, 12);
         var dispatcher = new OperationDispatcher(service.Definitions());
+        var context = new OperationExecutionContext(Guid.NewGuid(), null);
         Console.WriteLine("ready");
         while (await Task.Run(Console.ReadLine) is { } line)
         {
@@ -32,7 +35,7 @@ internal static class Program
             File.AppendAllText(Path.Combine(AppContext.BaseDirectory,"test.log"),DateTime.Now.ToString("T")+" check "+doc.RootElement.GetProperty("name").GetString()+Environment.NewLine);
             if (!dispatcher.TryPrepare(doc.RootElement, out var operation, out _))
             { Console.WriteLine("""{"error":"INVALID_ARGUMENT"}"""); continue; }
-            try { Console.WriteLine((await dispatcher.ExecuteAsync(operation, default))!.Value.GetRawText()); }
+            try { Console.WriteLine((await dispatcher.ExecuteAsync(operation, default, context))!.Value.GetRawText()); }
             catch (WindowReferenceException error)
             { Console.WriteLine(JsonSerializer.Serialize(new { error = error.Code.ToString() })); }
         }

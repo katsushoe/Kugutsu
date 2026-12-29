@@ -30,6 +30,10 @@ tabIdは許可時に発行するUUIDです。WebDriverのIDとは別です。sel
 
 ページの変更や再読み込みで許可が失効します。ユーザー操作が必須の機能、凍結ページには制約があります。接続前や最後の許可を解除した後は BROWSER_CONNECTION_LOST、失効IDは BROWSER_TAB_NOT_FOUND、権限不足は ACCESS_DENIED、要素の不一致は DOM_ELEMENT_NOT_FOUND または DOM_ELEMENT_AMBIGUOUS です。応答待ちは最大10秒。タイムアウト時は結果を確認し、二重送信を避けてください。
 
+## 複数のAIで利用する場合
+
+開発版1.0.5.0以降では、許可IDごとに最後の操作成功から60秒間、操作した論理セッションが専有します。別のAIは別タブを使用できます。同じセッションを共有すると区別できません。[専有の更新と解放](USAGE.md#51-aiごとにタブを分けて使う開発版1050以降)を参照してください。
+
 ## 配布担当者向け
 
 1. リポジトリ直下でPowerShell 7とNode.jsを使い `./scripts/Pack-ChromeExtension.ps1` を実行します。ZIPは `artifacts/chrome/` に生成されます。

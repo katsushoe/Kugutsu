@@ -17,15 +17,18 @@ internal sealed record OperationExecutionContext(Guid OwnerId, Guid? LockId, Sig
 internal sealed class OperationDispatcher
 {
     private readonly FrozenDictionary<string, OperationDefinition> _operations;
+    private readonly TargetLeases _leases;
     private readonly object _identity = new();
     private readonly BrowserOperationGate? _browserGate;
 
-    public OperationDispatcher(IEnumerable<OperationDefinition> definitions, BrowserOperationGate? browserGate = null)
+    public OperationDispatcher(IEnumerable<OperationDefinition> definitions, BrowserOperationGate? browserGate = null,
+        TimeProvider? clock = null)
     {
         _browserGate = browserGate;
+        _leases = new TargetLeases(clock ?? TimeProvider.System);
         ArgumentNullException.ThrowIfNull(definitions);
         var map = new Dictionary<string, OperationDefinition>(StringComparer.Ordinal);
-        foreach (var definition in definitions)
+        foreach (var definition in definitions.Concat(_leases.Definitions()))
         {
             ArgumentNullException.ThrowIfNull(definition);
             if (!ValidName(definition.Name) || definition.Arguments is null || !definition.Arguments.IsObject
@@ -69,7 +72,7 @@ internal sealed class OperationDispatcher
     }
 
     public async ValueTask<JsonElement?> ExecuteAsync(PreparedOperation operation, CancellationToken cancellationToken,
-        OperationExecutionContext? context = null)
+        OperationExecutionContext context)
     {
         ArgumentNullException.ThrowIfNull(operation);
         if (!ReferenceEquals(operation.RegistryIdentity, _identity))
@@ -78,11 +81,11 @@ internal sealed class OperationDispatcher
         using var browserLease = _browserGate is not null
             && (operation.Name.StartsWith("browser.", StringComparison.Ordinal) || operation.Name.StartsWith("dom.", StringComparison.Ordinal))
             ? await _browserGate.EnterAsync(cancellationToken) : null;
-        if (operation.Definition.ExecuteOwned is not null && context is null)
+        if (context.OwnerId == Guid.Empty)
         { throw new WindowReferenceException(ErrorCode.MCP_LOCK_TOKEN_INVALID); }
-        var result = operation.Definition.ExecuteOwned is { } owned
-            ? await owned(operation.Arguments, context!, cancellationToken)
-            : await operation.Definition.Execute(operation.Arguments, cancellationToken);
+        var result = await _leases.ExecuteAsync(operation, context.OwnerId, () => operation.Definition.ExecuteOwned is { } owned
+            ? owned(operation.Arguments, context, cancellationToken)
+            : operation.Definition.Execute(operation.Arguments, cancellationToken));
         if (result?.ValueKind == JsonValueKind.Undefined)
         { throw new InvalidOperationException("Operation returned undefined JSON data."); }
         return result?.Clone();

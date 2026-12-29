@@ -8,6 +8,7 @@
     <ProjectReference Include="../../src/Kugutsu.Contracts/Kugutsu.Contracts.csproj" />
     <Compile Include="../../src/Kugutsu.App/ChromeBridge.cs" />
     <Compile Include="../../src/Kugutsu.App/ArgumentSchema.cs" />
+    <Compile Include="../../src/Kugutsu.App/TargetLeases.cs" />
     <Compile Include="../../src/Kugutsu.App/OperationDispatcher.cs" />
     <Compile Include="../../src/Kugutsu.App/BrowserOperationGate.cs" />
     <Compile Include="../../src/Shared/ChromeWire.cs" />

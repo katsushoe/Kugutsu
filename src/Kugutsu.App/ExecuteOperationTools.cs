@@ -39,7 +39,7 @@ internal sealed class ExecuteOperationTools
     /// <summary>Validates one operation and reports queued acceptance.</summary>
     [McpServerTool(Name = "execute_operation", UseStructuredContent = true,
         OutputSchemaType = typeof(ToolResponse))]
-    [Description("要求IDと単一の操作{name,args}を検証し、FIFOキューへ受付登録します。MCPロック中は所有セッションがlockTokenを指定してください。返却状態queuedは操作完了を意味しません。完了確認にはget_requestを使用します。")]
+    [Description("要求IDと単一の操作{name,args}を検証し、FIFOキューへ受付登録します。MCPロック中は所有セッションがlockTokenを指定してください。返却状態queuedは操作完了を意味しません。完了確認にはget_requestを使用します。Chrome拡張のタブ操作とデスクトップ操作は成功から60秒間専有します。競合はTARGET_BUSY。target.release、target.renewのargsはタブなら{tabId}、デスクトップなら{}です。")]
     public CallToolResult ExecuteOperation(string requestId, JsonElement operation, string? lockToken = null)
     {
         var response = ValidateAndEnqueue(requestId, operation, lockToken);

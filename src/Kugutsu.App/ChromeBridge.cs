@@ -32,7 +32,7 @@ internal sealed class ChromeBridge(ILogger<ChromeBridge> logger) : BackgroundSer
     private OperationDefinition Define(string action, ArgumentProperty[] fields) =>
         new("chrome." + action, ArgumentSchema.Object(fields),
             (args, token) => SendAsync(action, args, token),
-            args => action == "list" || Guid.TryParseExact(args.GetProperty("tabId").GetString(), "D", out _));
+            args => action == "list" || Guid.TryParseExact(args.GetProperty("tabId").GetString(), "D", out var id) && id != Guid.Empty);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

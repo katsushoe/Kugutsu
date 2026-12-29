@@ -182,7 +182,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 
 - MCPツール一覧は次のとおりです。全ツールは認証済み要求のみを受理し、共通応答形式は本節の後半に定めます。
 - P02-04では`get_version`だけを公開します。引数なしで即時応答し、操作バッファ・要求ID・MCPロックを必要としません。認証・Host／Origin検証はHTTPホストの全要求向け処理を適用します。2026-12-29に導入版のget_versionで1.0.3.16+902df907953c21bfaa1efe8a0be86c93f18c131dを確認。
-- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の開発版は1.0.4.0です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
+- `get_version`の共通応答はschemaVersion:1、ok:true、requestId:null、state:null、error:nullです。dataは`{name, version, protocolVersion}`とし、nameはKugutsu、versionは本体のAssemblyInformationalVersion、protocolVersionはSDKの現在の要求／セッションに対応したNegotiatedProtocolVersionを返します。版未確定ならprotocolVersionはnullとし、SDKのパッケージ版をMCPプロトコル版として返しません。製品版はDirectory.Build.propsのVersionで管理し、現在の開発版は1.0.5.0です。初期化／探索時のServerInfoも同じ製品名・製品版を使います。
 - SDKのCallToolResultへ共通応答を変換し、structuredContentとcontent内のJSONテキストを一致させます。isErrorはfalseです。版情報を設定ファイルから上書きせず、ツール呼出しでディスク・資格情報の再読込みやウィンドウ操作を行いません。
 
 | MCPツール | 用途 | 主な入力 | 返却内容・動作 |
@@ -218,7 +218,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - 完了要求は`ResultRetentionMinutes`経過時に期限切れとし、定期整理と要求の受付・照会・取消時に削除します。保持する完了結果は最大1000件とし、上限超過時は完了時刻の古いものから削除します。待機中・実行中の要求は件数整理で削除しません。削除後の要求IDは`REQUEST_NOT_FOUND`となり、同じ所有者が再利用できます。保持はメモリ内のみで、再起動後は復元しません。
 - キュー項目は要求ID・検証済み論理所有者ID・受付時刻・状態を保持します。受付直後は`queued`、ワーカー取得後は`running`、完了時は終端状態になります。ホスト終了時は待機要求を`cancelled`にし、実行中処理へキャンセルを通知します。再起動後の復元はしません。
 - ウィンドウ参照はサーバが発行するプロセス内限定の `windowId` とし、タイトルだけで操作対象を決めません。終了・再生成された対象は無効として扱います。
-- P06-02のlist_windowsと共通操作window.listは同じハンドラーを使用します。現在のデスクトップのトップレベルウィンドウ（非表示を含む）を列挙し、レジストリのSID・セッション・世代照合を通った対象だけを返します。省略・空文字はフィルタなし、titleContainsは取得タイトルの部分一致（最大1024文字）、processNameは拡張子なしのプロセス名の完全一致（最大256文字）です。比較はOrdinalIgnoreCase、NULはINVALID_ARGUMENT、未知のJSON引数は拒否します。
+- P06-02のlist_windowsと共通操作window.listは同じハンドラーを使用します。現在のデスクトップのトップレベルウィンドウ（非表示を含む）を列挙し、レジストリのSID・セッション・世代照合を通った対象だけを返します。省略・空文字はフィルタなし、titleContainsは取得タイトルの部分一致（最大1024文字）、processNameは拡張子なしのプロセス名の完全一致（最大256文字）です。比較はOrdinalIgnoreCase、NULはINVALID_ARGUMENT、未知のJSON引数は拒否します。2026-12-29に開発版1.0.5.0でlist_windowsのタイトル絞り込みで試験画面を1件特定し、プロセスIDと照合。window.listは未確認。
 - 一覧のdataは{windows,truncated,skippedCount}です。各行にwindowId、title、processId、processName、visible、minimized、maximized、bounds:{x,y,width,height}、titleTruncatedを返します。矩形は画面座標の物理ピクセルで、DPI認識をスレッド内で一時切替して取得・復元します。列挙は最大4096対象、結果は最大1000件です。上限で打ち切った場合はtruncated:true、取得不能・権限不足・取得中の対象失効は行を除外しskippedCountへ加算します。skippedCountはフィルタ一致を確認できなかった対象も含みます。タイトルは最大4096文字でtitleTruncatedを付け、フィルタは取得できたタイトル部分に適用します。一致なしは空配列の成功です。返却直前に参照を再照合し、取得内容やタイトル・フィルタ本文をログへ保存しません。
 - list_windowsは認証済みの即時照会としてMCPロック中も利用でき、window.listは単体／JSONバッチのキュー・ロック・取消・期限規則に従います。呼出し取消はCANCELLED、全体の列挙失敗はINTERNAL_ERRORです。
 - P06-03のget_windowと共通操作window.getは必須のwindowIdを受け取り、同じ取得ハンドラーで現在のWindowInfoを返します。ID形式はw_と32桁UUIDで、入力不正はINVALID_ARGUMENT、未知・失効・世代不一致はWINDOW_NOT_FOUND、権限不足はACCESS_DENIEDです。取得前と返却直前に参照を再照合し、入力IDを別対象へ再対応しません。返却項目とタイトル上限・物理ピクセル矩形は一覧の各行と同じです。タイトル・状態・矩形の読み取り処理を一覧と共有します。get_windowは認証済みの即時照会としてロック中も利用でき、window.getはキュー・ロック・取消・期限の規則を適用します。情報の取得内容や入力本文はログへ出しません。
@@ -235,7 +235,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - 表示中かつ最小化・最大化されていない対象は操作せず現在のWindowInfoを返します。それ以外は参照を再照合し、[ShowWindowAsync](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindowasync)にSW_RESTOREを渡します。開始失敗時は参照を再照合し、有効ならWINDOW_STATE_CHANGE_FAILEDを返します。復元中は50ms間隔で現在情報と参照を読み返し、visible:true、minimized:false、maximized:falseの確認後にWindowInfoをdataとして返します。前面化やフォーカスの成功は保証しません。
 - 復元が確認できない間は操作／要求期限まで待ち、既存のTIMEOUT／REQUEST_TIMEOUTを適用します。取消・緊急停止・終了時は確認待ちを停止します。ただしWindowsへ送信済みの非同期復元要求は取り消せず、期限超過・取消後にも対象アプリが処理する可能性があります。最終照合後の対象変更を原子的に防ぐ保証はありません。実機の復元・無応答・取消競合は未検証です。
 
-- P06-06のwindow.activateは必須windowIdのみを受け、window.restoreと同じキュー・所有者・ロック・取消・期限規則を適用します。即時MCPツールは追加しません。最小化・非表示なら既存の復元処理を実行し、表示中の最大化ウィンドウはそのまま前面化します。
+- P06-06のwindow.activateは必須windowIdのみを受け、window.restoreと同じキュー・所有者・ロック・取消・期限規則を適用します。即時MCPツールは追加しません。最小化・非表示なら既存の復元処理を実行し、表示中の最大化ウィンドウはそのまま前面化します。2026-12-29に開発版1.0.5.0で専用の通常ウィンドウを前面化し、入力直前に前面のプロセスIDを照合。最小化状態からの復元は未確認。
 - 対象の前面化とフォーカスが既に確認できる場合は再要求せず、それ以外はSetForegroundWindowを1回呼びます。開始拒否は参照再照合後にFOCUS_FAILEDとし、開始後は50ms間隔、最大1秒でフォーカスを確認します。確認不能はFOCUS_FAILED、参照失効はWINDOW_NOT_FOUND、権限不足はACCESS_DENIED、先にキュー期限へ到達した場合はTIMEOUT／REQUEST_TIMEOUTです。
 - 成功条件は、GetForegroundWindowが対象と一致し、GetGUIThreadInfoのactiveが対象、focusが対象自身または同じプロセスの子ウィンドウであり、対象・フォーカス先が有効で、メニュー・移動／サイズ変更モードでないことです。現在のWindowInfoを取得し、返却直前にも参照・フォーカスを確認します。後続入力直前用のVerifyInputTargetを共通部品として用意します。キー・マウスはこの操作では送信しません。
 - Windowsの[前面化制限](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)に従い、疑似キー入力やスレッド入力の強制接続で回避しません。確認後のフォーカス変更を原子的に防ぐ保証はなく、送信済みの復元・前面化は取消時に元へ戻しません。モーダルウィンドウを対象自身と暗黙に置き換えず、前面化拒否・子ウィンドウのフォーカス・取消競合は実機未検証です。
@@ -253,7 +253,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - 同じ識別情報のままマーカーだけが欠落した場合や、参照だけが登録表から失われた場合はWINDOW_NOT_FOUNDとし、終了成功へ置き換えません。同一プロセス・同一スレッドでHWNDが再利用され消滅を観測できなかった場合も、終了を断定しません。照合と送信をOS上で原子的に実行する保証はありません。
 - [WM_CLOSE](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-close)は対象アプリが未保存確認等を表示して拒否・保留できます。ダイアログへの自動回答、WM_QUIT送信、プロセス強制終了、再送は行いません。閉じない場合は既存の操作／要求期限によるTIMEOUT／REQUEST_TIMEOUTを返し、WINDOW_CLOSE_TIMEOUTはこの実装では使用しません。取消は確認待ちを停止しますが送信済みWM_CLOSEを取り消せず、取消・期限超過後にも閉じる可能性があります。実機動作は未検証です。
 
-- P07-01のmouse.clickはwindowId、非負整数x/y（各int上限まで）とbutton（left/right/middle、既定left）を受け、execute_operation／JSONバッチの認証・所有者・キュー・ロック・取消・期限に従います。未知引数・不正ID・座標範囲外はINVALID_ARGUMENTです。即時MCPツールは追加しません。
+- P07-01のmouse.clickはwindowId、非負整数x/y（各int上限まで）とbutton（left/right/middle、既定left）を受け、execute_operation／JSONバッチの認証・所有者・キュー・ロック・取消・期限に従います。未知引数・不正ID・座標範囲外はINVALID_ARGUMENTです。即時MCPツールは追加しません。2026-12-29に開発版1.0.5.0で試験画面で左クリック2件を受信し、別所有者の2件を拒否。右・中ボタンは未確認。
 - 前面化の後にクライアント物理ピクセルを画面座標へ変換します。SendInputのMOVE／ABSOLUTE／VIRTUALDESKで仮想画面上のピクセル中央を正規化し、負の原点も扱います。整数正規化で指定ピクセルを表せない場合はINVALID_ARGUMENTです。カーソル移動の送出後は10ms間隔、最大1秒で指定位置を確認し、再度矩形・参照・前面・フォーカス・ヒット対象を確認してから押下と解放を1回のSendInputで送ります。
 - クリック地点のWindowFromPointが対象自身または対象をルートとする子ウィンドウでない場合はFOCUS_FAILEDです。マウスキャプチャ中、マウスボタン・Shift/Ctrl/Alt/Winの押下中、またはキャプチャ状態を取得できない場合はINPUT_STATE_UNSAFEとします。利用者の入力状態を自動解除しません。範囲外・配置変更・参照失効は既存のINVALID_ARGUMENT／WINDOW_GEOMETRY_CHANGED／WINDOW_NOT_FOUND規則です。
 - 移動・クリックの送出不足やカーソル位置未確認はINPUT_SEND_FAILEDです。押下だけが受理された場合は取消状態でも解放だけを1回試み、それも送出できなければINPUT_RELEASE_FAILEDとします。クリック自体は再送しません。成功dataは{windowId,x,y,button,inputSent:true,screenPoint:{x,y}}です。[SendInputの返却数](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)による成功は入力ストリームへの送出を意味し、対象アプリの処理完了を保証しません。UIPI拒否の原因は返却値から断定せずINPUT_SEND_FAILEDにします。
@@ -272,7 +272,7 @@ Kugutsu は、ローカル PC 上のウィンドウを AI から操作するた�
 - 全件の送出確認後にdata:{windowId,key,modifiers,inputSent:true}を返します。不足はINPUT_SEND_FAILEDとし、受理された先頭イベントを追跡して、今回押した未解放キーだけを逆順で解放する入力を1回送ります。解放の送出不足はINPUT_RELEASE_FAILEDです。主キーやショートカットを再送せず、利用者のキーを自動解除しません。ログへキー本文を保存しません。
 - 成功は入力ストリームへの送出であり、ショートカットの業務処理完了や文字列への変換を保証しません。仮想キーは対象のキーボード配列・IME・OS処理の影響を受け、Win等の組合せはOSが処理する場合があります。送出開始後はイベント間へ取消を挟まず、既に発生した副作用を戻しません。確認と送出間のフォーカス変更を原子的に防ぐ保証はなく、x86のINPUT共用体配置、修飾・拡張キー、部分送出・解放失敗は実機未検証です。
 
-- P07-05のkeyboard.type_textはwindowIdとtext（必須、1～65536 UTF-16コード単位）を受けます。空文字、NUL、対応しないサロゲート、不正ID・未知引数はINVALID_ARGUMENTで受付前に拒否します。HTTP本文サイズの上限も別途適用します。execute_operation／JSONバッチの認証・所有者・ロック・取消・操作／要求期限に従い、即時MCPツールは追加しません。
+- P07-05のkeyboard.type_textはwindowIdとtext（必須、1～65536 UTF-16コード単位）を受けます。空文字、NUL、対応しないサロゲート、不正ID・未知引数はINVALID_ARGUMENTで受付前に拒否します。HTTP本文サイズの上限も別途適用します。execute_operation／JSONバッチの認証・所有者・ロック・取消・操作／要求期限に従い、即時MCPツールは追加しません。2026-12-29に開発版1.0.5.0で所有者交代前後の文字入力で試験画面がAからABに変化し、他者の入力2件を拒否。日本語・長文は未確認。
 - 対象を前面化し、フォーカスと利用者の押下状態をキー送信と共通処理で確認します。KEYEVENTF_UNICODEの押下・解放をUTF-16コード単位ごとに作り、1回最大256コード単位（512イベント）ずつSendInputで送ります。サロゲートペアは送信単位の境界で分割しません。各送信前に取消・参照・フォーカスを再確認します。Ctrl+A、Enter、クリップボード操作や読戻しは追加せず、既存文字を置換する契約ではありません。
 - 全件送出の成功dataは{windowId,utf16Length,inputSent:true}とし、本文を結果・ログへ含めません。不足はINPUT_SEND_FAILED、押下だけが受理された場合はそのUnicodeキーの解放を1回試み、解放失敗はINPUT_RELEASE_FAILEDです。文字列や残りの文字は再送せず、既に送った文字を削除しません。取消・期限超過も送出済みの副作用を戻しません。
 - 成功は[KEYEVENTF_UNICODEによる入力送出](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)を示し、独自描画UI・IME等での文字認識や表示値との一致を保証しません。明示した改行等の制御文字は対象アプリの処理に従います。送信単位の途中の取消やフォーカス変化を原子的に防ぐ保証はなく、途中で利用者がキーを押す可能性もあります。日本語・補助平面文字・上限文字数・部分送出・IMEは実機未検証です。
@@ -725,7 +725,17 @@ otepad.exe）のAPP_INSTANCE_UNRESOLVEDを確認（引き継がれたメモ帳�
 
 ### 8.5. Chrome拡張による許可済みページの操作
 
-- P17-01 Kugutsu Tab Link：Kugutsu 1.0.4.0開発版では、[ADR 0015](docs/adr/0015-chrome-extension.md)に従い、Kugutsu Tab Linkの許可済みページを扱う。操作名は `chrome.list`、`chrome.read`、`chrome.fill`、`chrome.click`。引数、上限、応答、失効条件は[操作仕様](docs/chrome-extension.md)を参照。操作対象は拡張の許可ごとに割り当てられるUUIDで指定し、専用WebDriverセッションから分離する。2026-12-29にChrome for Testingで製品の操作ディスパッチャーとNative Messagingホストを使い、非アクティブタブの読み取り・入力・クリックと権限解除を確認。ストア発行IDを登録したMSIと導入後のMCP経由の確認は未実施。
+- P17-01 Kugutsu Tab Link：Kugutsu 1.0.4.0開発版では、[ADR 0015](docs/adr/0015-chrome-extension.md)に従い、Kugutsu Tab Linkの許可済みページを扱う。操作名は `chrome.list`、`chrome.read`、`chrome.fill`、`chrome.click`。引数、上限、応答、失効条件は[操作仕様](docs/chrome-extension.md)を参照。操作対象は拡張の許可ごとに割り当てられるUUIDで指定し、専用WebDriverセッションから分離する。2026-12-29にChrome for Testingで製品の操作ディスパッチャーとNative Messagingホストを使い、非アクティブタブの読み取り・入力・クリックと権限解除を確認。2026-12-29に開発版1.0.4.0（f40a1df）のHTTP MCPサーバーを専用環境で起動し、Kugutsu Tab Link 0.1.0のテスト用IDで30件中30件が期待どおり。execute_operationとget_requestで前面タブを維持した読み取り・日本語入力・クリック、個別解除、再読み込み・遷移・閉じる操作による失効、サーバー再起動後の再許可と旧ID拒否を確認。ストア発行IDを登録したMSIと導入後のMCP経由の確認は未実施。
+
+### 8.6. 論理セッションごとの操作対象の専有
+
+[ADR 0016](docs/adr/0016-target-leases.md)に従い、1.0.5.0から単体・JSONバッチ・Aloeの各操作を実行する直前に対象を照合する。所有者は8.1と同じ論理セッション。FIFOの実行順は維持する。対象の指定に所有者IDを受け付けない。
+
+- Chrome拡張は `chrome.read`、`chrome.fill`、`chrome.click` の許可ID単位。全ゼロのUUIDは無効。`chrome.list` は全セッションで参照でき、専有しない。利用者による再許可で発行した別IDに専有は継承しない。
+- デスクトップは mouse、keyboard、window、app、terminal、powershell、control、grid、従来のWebDriverのbrowserとdomを一括して専有する。ただし window.list、window.get、control.find、control.get_state、control.get_value、grid.get_cell、browser.get_default、browser.list_installed は除く。画面取得やシグナル監視も対象外。
+- 初回成功時に自動取得し、成功ごとに完了から60秒間保持する。実行中の対象は期限経過で移譲しない。失敗時は直前の期限を維持する。`target.acquire` は空の引数でデスクトップを先に取得できる。
+- `target.renew` と `target.release` は、デスクトップなら空の引数、拡張なら tabId を指定する。取得と更新の結果は leaseSeconds、解放は released を返す。他の所有者が使用中の場合は TARGET_BUSY、空き対象の更新・解放は TARGET_NOT_OWNED。バッチでは競合した操作で停止する。
+- 2026-12-29に開発版のHTTP MCPで2セッションから同一タブに同時要求し、1件成功・1件拒否を確認。別タブ2件、他者の更新・解放拒否、デスクトップ専有の移譲、バッチ競合も確認。同日の追加試験では開発版1.0.5.0の専用HTTPホストに2つのKugutsu.McpProxy.exeを接続。デスクトップの同時取得は3回とも1件成功・1件拒否。試験ウィンドウで専有者交代の前後にクリック・文字入力各2件が成功し、他者の操作4件はTARGET_BUSY。所有プロキシを強制終了後、50秒時点で拒否、62秒時点で取得成功。
 
 ## 9. 参照
 

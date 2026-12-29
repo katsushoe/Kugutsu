@@ -10,4 +10,6 @@ dotnet build tests/ChromeBridge -c Release
 & ./tests/ChromeBridge/Run.ps1
 ~~~
 
+For a browser-free ownership check after the test build, run the test executable with `--leases-only`. It uses a controlled clock and simulated handlers to check desktop and tab conflicts, expiry, renewal, release and in-flight operations.
+
 The test uses an isolated console fixture with the product dispatcher, named pipe bridge and native executable. It checks malformed frames, permission checks, two tabs on one origin, inactive operations, individual revocation and reload. It leaves the screenshot and test profile in the ignored test directory. It does not exercise the installed MSI or the MCP transport.
