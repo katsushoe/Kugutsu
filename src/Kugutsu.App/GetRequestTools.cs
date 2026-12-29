@@ -60,7 +60,12 @@ internal static class McpToolResponseAdapter
                 if (operation?["name"]?.GetValue<string>() is not ("screen.capture" or "screen.capture_desktop" or "ui.snapshot")
                     || operation["data"]?["image"] is not JsonObject image) { continue; }
                 if (image["data"] is not JsonValue data) { continue; }
-                images.Add(new ImageContentBlock { MimeType = "image/png", Data = Convert.FromBase64String(data.GetValue<string>()) });
+                // ImageContentBlock.Data expects UTF-8 bytes of the existing Base64 string.
+                images.Add(new ImageContentBlock
+                {
+                    MimeType = "image/png",
+                    Data = System.Text.Encoding.UTF8.GetBytes(data.GetValue<string>())
+                });
                 image.Remove("data");
                 image["contentIndex"] = images.Count;
             }

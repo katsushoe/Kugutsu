@@ -44,8 +44,7 @@ internal sealed class ScreenCapture(WindowDiscovery discovery, WindowCoordinates
                 {
                     token.ThrowIfCancellationRequested();
                     var rect = monitor.Bounds;
-                    graphics.CopyFromScreen(rect.X, rect.Y, checked(rect.X - left), checked(rect.Y - top),
-                        new Size(rect.Width, rect.Height), CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                    CopyVisiblePixels(graphics, rect, checked(rect.X - left), checked(rect.Y - top));
                 }
             }
             VerifyMonitors(monitors, token);
@@ -63,6 +62,38 @@ internal sealed class ScreenCapture(WindowDiscovery discovery, WindowCoordinates
         { throw new WindowReferenceException(exception.NativeErrorCode == 5 ? ErrorCode.ACCESS_DENIED : ErrorCode.CAPTURE_FAILED); }
         catch (ExternalException) { throw new WindowReferenceException(ErrorCode.CAPTURE_FAILED); }
     }
+
+    // Graphics.CopyFromScreen は複合値を拒否するため、半透明ウィンドウを含む画面をGDIで転送する。
+    private static void CopyVisiblePixels(Graphics destination, WindowBounds source, int x, int y)
+    {
+        const uint sourceCopy = 0x00CC0020;
+        const uint captureBlt = 0x40000000;
+        var screen = GetDC(0);
+        if (screen == 0) { throw new WindowReferenceException(ErrorCode.CAPTURE_FAILED); }
+        try
+        {
+            var target = destination.GetHdc();
+            try
+            {
+                if (!BitBlt(target, x, y, source.Width, source.Height, screen, source.X, source.Y,
+                    sourceCopy | captureBlt))
+                { throw new Win32Exception(Marshal.GetLastPInvokeError()); }
+            }
+            finally { destination.ReleaseHdc(target); }
+        }
+        finally { ReleaseDC(0, screen); }
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint GetDC(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int ReleaseDC(nint window, nint dc);
+
+    [DllImport("gdi32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool BitBlt(nint target, int x, int y, int width, int height,
+        nint source, int sourceX, int sourceY, uint operation);
 
     private static void VerifyMonitors(MonitorInfo[] expected, CancellationToken token)
     {
@@ -137,8 +168,7 @@ internal sealed class ScreenCapture(WindowDiscovery discovery, WindowCoordinates
                 if (!uncovered.IsEmpty(graphics))
                 { throw new WindowReferenceException(ErrorCode.CAPTURE_TARGET_UNAVAILABLE); }
                 token.ThrowIfCancellationRequested();
-                graphics.CopyFromScreen(bounds.X, bounds.Y, 0, 0, new Size(bounds.Width, bounds.Height),
-                    CopyPixelOperation.SourceCopy | CopyPixelOperation.CaptureBlt);
+                CopyVisiblePixels(graphics, bounds, 0, 0);
             }
             coordinates.VerifyGeometry(geometry, token);
             bitmap.Save(output, ImageFormat.Png);
