@@ -2,7 +2,7 @@
 
 ## Status
 
-採用。2026-10-14。認識実行・精度・ランタイム依存は実機未検証です。
+採用。2026-10-14。2026-12-29に版の判定を修正し、開発機で認識を確認しました。
 
 ## Context
 
@@ -10,7 +10,7 @@ Windows 10/11、x86、.NET 10で画像ドライバの文字認識をローカル
 
 ## Decision
 
-Tesseract NuGet 5.2.0を厳密な版指定で参照します。同梱x86 tesseract50.dllとleptonica-1.82.0.dll、およびtessdata_fast 4.1.0のeng/jpnモデルをSHA-256で固定します。モデルの出所はコミット65727574dfcd264acbb0c3e07860e4e9e9b22185です。モデルはdat/ocr/tessdata_fast-4.1.0、DLLはbin/x86へ配置します。実行時ダウンロードは行いません。
+Tesseract NuGet 5.2.0を厳密な版指定で参照します。同梱x86 tesseract50.dllとleptonica-1.82.0.dll、およびtessdata_fast 4.1.0のeng/jpnモデルをSHA-256で固定します。同梱DLLのTessVersionはパッケージの版と異なる5.0.0なので、実行時の版の判定と結果のエンジン表記には5.0.0を使います。モデルの出所はコミット65727574dfcd264acbb0c3e07860e4e9e9b22185です。モデルはdat/ocr/tessdata_fast-4.1.0、DLLはbin/x86へ配置します。実行時ダウンロードは行いません。
 
 ILocalOcrへメモリ内PNGを渡し、TesseractLocalOcrがLSTM-only / SparseTextで単語・画像内矩形・OCR信頼度を返します。言語はOcrLanguageのeng/jpn/jpn+eng、保持単語上限はOcrMaxWordsで指定します。既定はjpn+engと1000語です。機密入力欄の除外と用途判定は後続の画像ドライバ・プロファイルの責任です。この基盤だけでは画像ドライバを利用可能にしません。
 
@@ -38,4 +38,4 @@ Visual C++ 2019互換x86ランタイムが必要です。MSI作成時に前提�
 
 ## 実装・検証・利用者文書への対応
 
-NuGet復元・全体ビルド、固定資産のハッシュ、設定JSONとプロジェクトXMLの解析を確認します。OCR実行やUI操作、自動テストは今回の対象に含めず、未検証を文書へ明記します。根拠は[ラッパー公式資料](https://github.com/charlesw/tesseract)、[NuGet 5.2.0](https://www.nuget.org/packages/Tesseract/5.2.0)、[tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0)です。
+NuGet復元・全体ビルド、固定資産のハッシュ、設定JSONとプロジェクトXMLの解析を確認します。2026-10-14の採用時は、OCR実行・UI操作・自動テストを対象に含めませんでした。1.0.5.2までは実行時の版として5.2.0を要求していたため、OCRは常に利用不可でした。2026-12-29に開発版1.0.5.3で、既定のjpn+engによる日本語と英字の認識を開発機で確認しました。Visual C++ランタイムがない環境は未確認です。根拠は[ラッパー公式資料](https://github.com/charlesw/tesseract)、[NuGet 5.2.0](https://www.nuget.org/packages/Tesseract/5.2.0)、[tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/releases/tag/4.1.0)です。

@@ -11,6 +11,8 @@ namespace Kugutsu.App;
 /// <summary>Fixed, local models and native binaries; images and recognition output stay in memory.</summary>
 internal sealed class TesseractLocalOcr(InstallationPaths paths, KugutsuOptions settings, ILogger<TesseractLocalOcr> logger) : ILocalOcr
 {
+    // NuGet 5.2.0 bundles a native x86 engine reporting 5.0.0.
+    private const string NativeVersionString = "5.0.0";
     private static readonly SemaphoreSlim NativeGate = new(1, 1);
     private static readonly object LoadingGate = new();
     private readonly Lazy<bool> _available = new(() => Probe(paths, logger));
@@ -53,7 +55,7 @@ internal sealed class TesseractLocalOcr(InstallationPaths paths, KugutsuOptions 
             LoadNative(paths);
             using var engine = new TesseractEngine(modelPath, settings.OcrLanguage, EngineMode.LstmOnly,
                 Array.Empty<string>(), new Dictionary<string, object> { ["debug_file"] = "NUL" }, false);
-            if (!engine.Version.StartsWith("5.2.0", StringComparison.Ordinal)) { throw Unavailable(); }
+            if (engine.Version != NativeVersionString) { throw Unavailable(); }
             token.ThrowIfCancellationRequested();
             using var image = Pix.LoadFromMemory(png.ToArray());
             if (image.Width != width || image.Height != height) { throw new WindowReferenceException(ErrorCode.INVALID_ARGUMENT); }
@@ -77,7 +79,7 @@ internal sealed class TesseractLocalOcr(InstallationPaths paths, KugutsuOptions 
                 words.Add(new(text, new(box.X1, box.Y1, box.X2 - box.X1, box.Y2 - box.Y1), confidence / 100d));
             } while (iterator.Next(PageIteratorLevel.Word));
             token.ThrowIfCancellationRequested();
-            return new(words.AsReadOnly(), truncated, "tesseract-5.2.0", "tessdata_fast-4.1.0",
+            return new(words.AsReadOnly(), truncated, "tesseract-" + NativeVersionString, "tessdata_fast-4.1.0",
                 settings.OcrLanguage, width, height);
         }
         finally { foreach (var lease in leases) { lease.Dispose(); } }
@@ -130,7 +132,7 @@ internal sealed class TesseractLocalOcr(InstallationPaths paths, KugutsuOptions 
             foreach (var library in Libraries) { leases.Add(OpenVerified(Path.Combine(paths.BinDirectory, "x86", library.Name), library.Hash, CancellationToken.None)); }
             LoadNative(paths);
             var version = Marshal.GetDelegateForFunctionPointer<NativeVersion>(NativeLibrary.GetExport(_tesseract, "TessVersion"))();
-            return version != 0 && Marshal.PtrToStringAnsi(version, 5) == "5.2.0";
+            return version != 0 && Marshal.PtrToStringAnsi(version) == NativeVersionString;
         }
         catch (Exception) { logger.LogDebug("[OCR] Fixed dependencies unavailable."); return false; }
         finally { foreach (var lease in leases) { lease.Dispose(); } }
