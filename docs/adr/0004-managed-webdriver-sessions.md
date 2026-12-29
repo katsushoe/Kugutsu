@@ -68,4 +68,12 @@ Edge参照: [版の適合](https://learn.microsoft.com/en-us/microsoft-edge/webd
 
 Firefox参照: [対応版](https://firefox-source-docs.mozilla.org/testing/geckodriver/Support.html)、[起動フラグ](https://firefox-source-docs.mozilla.org/testing/geckodriver/Flags.html)、[専用プロファイル](https://firefox-source-docs.mozilla.org/testing/geckodriver/Profiles.html)。
 
+## 終了要求の期限超過後の回収（1.0.5.1）
+
+終了通信が時間切れになると、ブラウザーが遅れて終了した後の再試行でプロセス照合が失敗し、ドライバーが残る。通信期限を延ばすだけでは同じ問題が残る。操作要求が終了しても、Kugutsuの稼働中はブラウザーIDごとに一つの監視処理を継続する。
+
+監視中は操作キューとブラウザー操作の排他を占有しない。保持したプロセスハンドルの終了通知を500ミリ秒間隔で確認し、終了後に排他を取得して通常と同じ後処理を行う。終了通知を確認済みの登録だけをプロセス管理表から除去する。専用ドライバーの起動時の識別情報を再照合し、保持ハンドルを使って終了させ、終了を確認してセッションとDOM参照を破棄する。後処理に60秒を超えた場合は警告を記録する。監視は本体停止時に打ち切り、PIDによる再接続やブラウザーの強制終了はしない。
+
+回帰試験では、専用プロファイルのChromeとChromeDriverのハンドルを終了要求前に保持する。通常の終了と、計測用ビルドでセッション終了のDELETEに限り通信期限を250ミリ秒にした場合を比較する。期限超過時はTIMEOUTが返ること、再送なしで回収されること、Windowsの終了時刻がChrome、ドライバーの順であることを確認する。
+
 履歴参照: [W3C WebDriver BiDi](https://www.w3.org/TR/webdriver-bidi/)、[履歴移動と完了通知](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/traverseHistory)。

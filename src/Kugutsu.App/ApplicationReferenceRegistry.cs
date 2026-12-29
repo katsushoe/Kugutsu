@@ -41,7 +41,7 @@ internal sealed class ApplicationReferenceRegistry : IDisposable
             token.ThrowIfCancellationRequested();
             foreach (var pair in _entries.ToArray())
             {
-                if (!pair.Value.Process.HasExited) { continue; }
+                if (!pair.Value.Process.WaitForExit(0)) { continue; }
                 _entries.Remove(pair.Key);
                 pair.Value.Process.Dispose();
             }
@@ -87,6 +87,18 @@ internal sealed class ApplicationReferenceRegistry : IDisposable
             if (!_entries.TryGetValue(reference.ApplicationId, out var entry) || entry.Reference != reference)
             { throw new WindowReferenceException(ErrorCode.APP_NOT_FOUND); }
             return entry.Process.HasExited;
+        }
+    }
+
+    // Reserveで除去するのは終了確認済みのエントリーだけ。登録済み参照の後処理専用。
+    internal bool HasExitedOrCollected(ApplicationReference reference)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_entries.TryGetValue(reference.ApplicationId, out var entry)) { return true; }
+            if (entry.Reference != reference) { throw new WindowReferenceException(ErrorCode.APP_INSTANCE_UNRESOLVED); }
+            return entry.Process.WaitForExit(0);
         }
     }
 
