@@ -45,27 +45,48 @@ internal sealed class LogRetention
     /// <summary>Acquires the directory-wide file lease, waiting at most <see cref="LeaseTimeout"/>.</summary>
     public IDisposable Acquire()
     {
-        var leasePath = Path.Combine(DirectoryPath, ".kugutsu-logs.lock");
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            try
-            {
-                if (File.Exists(leasePath) && (File.GetAttributes(leasePath) & FileAttributes.ReparsePoint) != 0)
-                {
-                    throw new IOException("The log lease must be a regular file.");
-                }
-                return new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException exception) when (IsSharingViolation(exception))
-            {
-                if (Stopwatch.GetElapsedTime(started) >= LeaseTimeout)
-                {
-                    throw new LogLeaseTimeoutException();
-                }
-                Thread.Sleep(25);
-            }
+            if (TryAcquire() is { } lease) { return lease; }
+            if (Stopwatch.GetElapsedTime(started) >= LeaseTimeout) { throw new LogLeaseTimeoutException(); }
+            Thread.Sleep(25);
         }
+    }
+
+    /// <summary>Acquires the directory-wide file lease without waiting. Returns null while another writer holds it.</summary>
+    public IDisposable? TryAcquire()
+    {
+        var leasePath = Path.Combine(DirectoryPath, ".kugutsu-logs.lock");
+        try
+        {
+            if (File.Exists(leasePath) && (File.GetAttributes(leasePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The log lease must be a regular file.");
+            }
+            return new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException exception) when (IsSharingViolation(exception)) { return null; }
+    }
+
+    /// <summary>
+    /// Checks for expired files or an exceeded total without the lease, so that periodic cleanup
+    /// does not block writers when there is nothing to delete.
+    /// </summary>
+    public bool NeedsCleanup()
+    {
+        var files = GetFiles();
+        var cutoff = DateTime.UtcNow - _retention;
+        return files.Any(file => file.LastWriteTimeUtc <= cutoff) || files.Sum(file => file.Length) > _totalBytes;
+    }
+
+    /// <summary>
+    /// Makes the directory listing show the current size of a log that is still open. Windows otherwise
+    /// updates the listed size only when a handle closes, and <see cref="GetFiles"/> relies on that size.
+    /// </summary>
+    public static void PublishSize(string path)
+    {
+        using var handle = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
     }
 
     /// <summary>
@@ -122,20 +143,18 @@ internal sealed class LogRetention
         _lastScan = Stopwatch.GetTimestamp();
     }
 
+    /// <summary>
+    /// Reads names, sizes and times from the directory listing. Opening each of about 2000 files instead
+    /// held the lease for over 30 seconds on a busy hard disk.
+    /// </summary>
     private List<FileInfo> GetFiles()
     {
         var files = new List<FileInfo>();
-        foreach (var path in Directory.EnumerateFiles(DirectoryPath, "*.jsonl", SearchOption.TopDirectoryOnly))
+        foreach (var file in new DirectoryInfo(DirectoryPath).EnumerateFiles("*.jsonl", SearchOption.TopDirectoryOnly))
         {
-            if (!ManagedName.IsMatch(Path.GetFileName(path))) { continue; }
-            try
-            {
-                var file = new FileInfo(path);
-                file.Refresh();
-                if (!file.Exists || (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { continue; }
-                files.Add(file);
-            }
-            catch (FileNotFoundException) { /* A local user may remove a closed log. */ }
+            if (!ManagedName.IsMatch(file.Name)
+                || (file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) { continue; }
+            files.Add(file);
         }
         return files.OrderBy(file => file.LastWriteTimeUtc).ThenBy(file => file.Name, StringComparer.Ordinal).ToList();
     }

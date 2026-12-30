@@ -263,6 +263,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
                     || _fileDay != DateOnly.FromDateTime(DateTime.UtcNow)) { Rotate(); }
                 policy.Reserve(bytes);
                 _writer!.WriteLine(line);
+                LogRetention.PublishSize(((FileStream)_writer.BaseStream).Name);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -291,7 +292,7 @@ internal sealed class StructuredLogProvider : ILoggerProvider
     }
 
     /// <summary>
-    /// Periodic cleanup. A failure does not stop the process, because the next run retries it and every write
+    /// Periodic cleanup. Takes the lease only when there is something to delete, and never waits for it. A failure does not stop the process, because the next run retries it and every write
     /// still enforces the size limit. Only the first failure in a row is reported.
     /// </summary>
     private void Sweep()
@@ -301,8 +302,13 @@ internal sealed class StructuredLogProvider : ILoggerProvider
             if (_disposed || _retention is null || _writer is null) { return; }
             try
             {
-                using var lease = _retention.Acquire();
-                _retention.Prune(0);
+                if (_retention.NeedsCleanup())
+                {
+                    // Another process is writing or cleaning up. The next run checks again.
+                    using var lease = _retention.TryAcquire();
+                    if (lease is null) { return; }
+                    _retention.Prune(0);
+                }
                 _maintenanceFailed = false;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
